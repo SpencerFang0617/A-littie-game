@@ -402,8 +402,15 @@ const dom = {
 };
 
 // ---------- Three.js 基礎與聖誕夜環境反射 ----------
+function getOptimalPixelRatio(isLow = false) {
+    if (isLow) return 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDim = Math.max(1, window.innerWidth, window.innerHeight);
+    return Math.min(dpr, 2400 / maxDim);
+}
+
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(getOptimalPixelRatio(false));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -514,6 +521,19 @@ function snowflakeCrystalTexture() {
 const snowflakeCrystalTex = snowflakeCrystalTexture();
 
 const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 1200);
+function syncCameraAspectAndFov() {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    camera.aspect = aspect;
+    if (aspect >= 1) {
+        camera.fov = 52;
+    } else {
+        const baseRad = (52 * Math.PI) / 180;
+        const adapted = 2 * Math.atan(Math.tan(baseRad / 2) / Math.pow(aspect, 0.55));
+        camera.fov = clamp((adapted * 180) / Math.PI, 52, 76);
+    }
+    camera.updateProjectionMatrix();
+}
+syncCameraAspectAndFov();
 const OVERVIEW_POS = new THREE.Vector3(88, 56, 94);
 const OVERVIEW_TARGET = new THREE.Vector3(0, TREE_HEIGHT * 0.49, 0);
 camera.position.copy(OVERVIEW_POS);
@@ -2461,7 +2481,7 @@ function renderElevation() {
         const tag = document.createElement('span');
         tag.className = 'tag';
         tag.textContent = p.isAI ? p.name : `${p.name}（你）`;
-        const offsetPx = ((labelPcts[i] - pct) / 100) * 132;
+        const offsetPx = ((labelPcts[i] - pct) / 100) * Math.max(76, dom.elevMarkers.clientHeight || 132);
         tag.style.transform = `translateY(${-offsetPx.toFixed(1)}px)`;
         m.append(dot, tag);
         dom.elevMarkers.appendChild(m);
@@ -3038,7 +3058,7 @@ let lowSpec = false;
 function toggleLowSpec() {
     lowSpec = !lowSpec;
     renderer.shadowMap.enabled = !lowSpec;
-    renderer.setPixelRatio(lowSpec ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(getOptimalPixelRatio(lowSpec));
     snow.visible = !lowSpec;
     topSnow.visible = !lowSpec;
     treeWarmLights.forEach(l => { l.visible = !lowSpec; });
@@ -3133,8 +3153,8 @@ function animate() {
 }
 
 window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
+    syncCameraAspectAndFov();
+    renderer.setPixelRatio(getOptimalPixelRatio(lowSpec));
     renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
