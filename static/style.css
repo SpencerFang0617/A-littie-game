@@ -5,9 +5,9 @@ html, body {
     width: 100%;
     height: 100%;
     overflow: hidden;
-    font-family: "Microsoft JhengHei", "Noto Sans TC", Arial, sans-serif;
-    background: #0b1c2c;
-    color: #f2f7fb;
+    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", Arial, sans-serif;
+    background: #060e1f;
+    color: #f6f9fc;
 }
 
 #scene-container {
@@ -17,131 +17,248 @@ html, body {
 }
 #scene-container canvas { display: block; }
 
-/* ---- HUD 通用玻璃質感 ---- */
+/* ---- HUD 聖誕夜毛玻璃質感 ---- */
 .hud {
     position: fixed;
     z-index: 10;
-    background: rgba(10, 28, 44, 0.72);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 12px;
-    backdrop-filter: blur(6px);
-    padding: 12px 14px;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+    background: linear-gradient(145deg, rgba(14, 29, 52, 0.82), rgba(10, 22, 38, 0.76));
+    border: 1px solid rgba(255, 220, 130, 0.30);
+    border-radius: 14px;
+    backdrop-filter: blur(8px);
+    padding: 12px 15px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 .hud h2 {
     font-size: 13px;
-    letter-spacing: 2px;
-    color: #9fd0f0;
+    letter-spacing: 1.5px;
+    color: #ffe08a;
     margin-bottom: 8px;
-    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 6px;
 }
 
-/* ---- 顶栏 ---- */
+/* ---- 頂欄 ---- */
 #topbar {
     top: 14px;
     left: 50%;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
-    gap: 18px;
-    padding: 10px 22px;
+    gap: 15px;
+    padding: 9px 18px;
+    border-color: rgba(255, 215, 110, 0.42);
 }
-#topbar h1 { font-size: 18px; white-space: nowrap; }
-#turn-banner {
-    font-size: 15px;
-    color: #ffd97a;
+#topbar h1 {
+    font-size: 18px;
     white-space: nowrap;
-    max-width: 46vw;
+    background: linear-gradient(90deg, #fff4c2, #ffd166, #ff9f68);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+#turn-banner {
+    font-size: 14px;
+    font-weight: 600;
+    color: #ffe599;
+    white-space: nowrap;
+    max-width: 38vw;
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.topbar-actions {
+    display: flex;
+    gap: 6px;
+}
 
-/* ---- 右侧面板 ---- */
+/* ---- 按鈕系統 ---- */
+button {
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 8px 15px;
+    margin: 3px;
+    border: none;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: transform 0.12s, filter 0.15s, box-shadow 0.15s;
+}
+button:hover:not(:disabled) {
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+}
+button:active:not(:disabled) {
+    transform: translateY(0);
+}
+button:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+}
+
+.primary-btn {
+    color: #fffaf0;
+    background: linear-gradient(180deg, #e63946, #b51724);
+    border: 1px solid rgba(255, 224, 150, 0.55);
+    box-shadow: 0 4px 12px rgba(214, 40, 40, 0.42);
+}
+.secondary-btn {
+    color: #142438;
+    background: linear-gradient(180deg, #ffe28a, #f4b942);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.icon-btn {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    margin: 0;
+    color: #eef6ff;
+    background: rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: none;
+    white-space: nowrap;
+}
+.icon-btn.active-mode {
+    border-color: rgba(255, 214, 102, 0.75);
+    background: rgba(255, 209, 102, 0.20);
+    color: #ffe89e;
+}
+.full-btn {
+    width: 100%;
+    margin: 12px 0 8px;
+    padding: 11px 16px;
+    font-size: 15.5px;
+}
+
+/* ---- 右側面板 ---- */
 #side-panel {
-    top: 90px;
+    top: 82px;
     right: 14px;
-    width: 210px;
-    max-height: calc(100vh - 240px);
+    width: 278px;
+    max-height: calc(100vh - 265px);
     display: flex;
     flex-direction: column;
 }
-#player-list { list-style: none; }
+#player-list {
+    list-style: none;
+    max-height: 195px;
+    overflow-y: auto;
+}
 #player-list li {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 5px 6px;
+    gap: 7px;
+    padding: 5px 7px;
     border-radius: 8px;
-    font-size: 13px;
+    font-size: 12.5px;
+    margin-bottom: 3px;
+    border: 1px solid transparent;
 }
-#player-list li.current { background: rgba(255, 217, 122, 0.18); }
-#player-list li.finished { opacity: 0.45; text-decoration: line-through; }
+#player-list li.current {
+    background: rgba(255, 214, 102, 0.22);
+    border-color: rgba(255, 214, 102, 0.5);
+}
+#player-list li.is-human {
+    background: rgba(59, 130, 246, 0.16);
+}
+#player-list li.current.is-human {
+    background: rgba(230, 57, 70, 0.26);
+    border-color: rgba(255, 214, 102, 0.75);
+}
+#player-list li.summit {
+    background: rgba(46, 204, 113, 0.18);
+    border-color: rgba(46, 204, 113, 0.35);
+}
 #player-list .swatch {
-    width: 12px; height: 12px;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
     flex: none;
+    border: 1.5px solid rgba(255, 255, 255, 0.88);
     box-shadow: 0 0 6px currentColor;
 }
-#player-list .meta { margin-left: auto; font-size: 11px; color: #a8c4d8; }
+#player-list .pname {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#player-list .meta {
+    margin-left: auto;
+    font-size: 11px;
+    color: #d0e4f7;
+    white-space: nowrap;
+}
 
-/* 海拔进度条 */
+/* 聖誕樹高度進度條 */
 #elevation-track {
     position: relative;
     flex: 1;
-    min-height: 140px;
-    margin-top: 12px;
+    min-height: 148px;
+    margin-top: 10px;
     border-radius: 10px;
     background: linear-gradient(to top,
-        #3f7d3a 0%, #3f7d3a 28%,
-        #8a7357 30%, #8a7357 56%,
-        #9aa0a8 58%, #c9ced4 78%,
-        #eef2f5 80%, #ffffff 100%);
-    border: 1px solid rgba(255, 255, 255, 0.25);
+        #7c1d26 0%,
+        #19542b 16%,
+        #1f6f39 45%,
+        #2b8a57 68%,
+        #c79a2b 86%,
+        #ffe98a 100%);
+    border: 1px solid rgba(255, 230, 150, 0.38);
     overflow: hidden;
+    box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.35);
 }
 .elev-label {
     position: absolute;
-    left: 6px;
-    font-size: 10px;
-    color: rgba(10, 28, 44, 0.8);
-    font-weight: bold;
+    left: 7px;
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: rgba(8, 20, 34, 0.65);
+    color: #fff6d6;
+    z-index: 2;
 }
-.elev-label.top { top: 4px; }
-.elev-label.bottom { bottom: 4px; }
-#elevation-markers { position: absolute; inset: 0; }
+.elev-label.top { top: 5px; }
+.elev-label.bottom { bottom: 5px; }
+#elevation-markers { position: absolute; inset: 8px 0; }
 .elev-marker {
     position: absolute;
     left: 0;
     width: 100%;
-    height: 10px;
+    height: 12px;
     transform: translateY(50%);
     display: flex;
     align-items: center;
     pointer-events: none;
+    transition: bottom 0.35s ease;
 }
 .elev-marker .dot {
-    width: 10px; height: 10px;
+    width: 11px;
+    height: 11px;
     border-radius: 50%;
-    margin-left: calc(50% - 5px);
-    border: 2px solid rgba(255, 255, 255, 0.9);
-    box-shadow: 0 0 6px rgba(0, 0, 0, 0.5);
+    margin-left: 34%;
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 7px rgba(0, 0, 0, 0.65);
 }
 .elev-marker .tag {
     position: absolute;
-    right: 14px;
+    right: 8px;
     font-size: 10px;
-    background: rgba(10, 28, 44, 0.75);
-    padding: 1px 5px;
+    background: rgba(8, 20, 35, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    padding: 1px 6px;
     border-radius: 6px;
     white-space: nowrap;
+    max-width: 148px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-/* ---- 訊息日誌 ---- */
+/* ---- 冒險動態日誌 ---- */
 #message-panel {
     left: 14px;
     bottom: 14px;
-    width: 330px;
-    max-height: 220px;
+    width: 350px;
+    max-height: 225px;
     display: flex;
     flex-direction: column;
 }
@@ -149,77 +266,306 @@ html, body {
     list-style: none;
     overflow-y: auto;
     font-size: 12px;
-    line-height: 1.5;
+    line-height: 1.55;
+    padding-right: 4px;
 }
-#message-log li { padding: 2px 0; color: #d7e6f2; }
-#message-log li:first-child { color: #ffffff; }
+#message-log li {
+    padding: 2px 0;
+    color: #cbddec;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
+}
+#message-log li:last-child {
+    color: #fff3c4;
+    font-weight: 600;
+    border-bottom: none;
+}
 
-/* ---- 操作区 ---- */
+/* ---- 右下操作區 ---- */
 #controls {
     right: 14px;
     bottom: 14px;
-    width: 240px;
+    width: 260px;
     text-align: center;
 }
+#active-actor-tag {
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffe299;
+    margin-bottom: 6px;
+    min-height: 17px;
+}
 #dice-display {
-    height: 64px;
+    height: 62px;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
+}
+#dice-box {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.22), rgba(255, 209, 102, 0.10));
+    border: 1.5px solid rgba(255, 220, 140, 0.48);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: inset 0 0 12px rgba(255, 215, 100, 0.18);
 }
 #dice-value {
-    font-size: 40px;
-    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5));
-    transition: transform 0.2s;
+    font-size: 32px;
+    font-weight: 900;
+    color: #fff6d5;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
 }
-#dice-value.rolling { animation: diceSpin 0.5s linear infinite; }
+#dice-value.rolling { animation: diceSpin 0.36s linear infinite; }
 @keyframes diceSpin {
-    from { transform: rotate(0deg) scale(1); }
-    50%  { transform: rotate(180deg) scale(1.25); }
-    to   { transform: rotate(360deg) scale(1); }
+    0%   { transform: rotate(0deg) scale(1); }
+    50%  { transform: rotate(180deg) scale(1.26); }
+    100% { transform: rotate(360deg) scale(1); }
 }
 
-button {
-    font-family: inherit;
-    font-size: 14px;
-    padding: 8px 16px;
-    margin: 4px;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
-    color: #0b1c2c;
-    background: linear-gradient(#ffd97a, #f5b942);
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+.control-btns {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
 }
-button:hover:not(:disabled) { filter: brightness(1.08); }
-button:disabled { opacity: 0.4; cursor: not-allowed; }
-#reset-request-section p { font-size: 12px; margin: 6px 0; color: #ffd97a; }
-#self-status { font-size: 11px; color: #a8c4d8; margin-top: 6px; }
+#self-status {
+    font-size: 11px;
+    color: #bed5e8;
+    margin-top: 7px;
+    line-height: 1.4;
+}
 
-/* ---- 中央横幅 ---- */
+/* ---- 中央橫幅 ---- */
 #zone-banner {
     position: fixed;
-    z-index: 20;
-    top: 34%;
+    z-index: 25;
+    top: 20%;
     left: 50%;
-    transform: translate(-50%, -50%) scale(0.8);
-    padding: 18px 44px;
-    font-size: 30px;
-    font-weight: bold;
-    color: #fff;
-    background: rgba(10, 28, 44, 0.82);
-    border: 2px solid rgba(255, 217, 122, 0.7);
-    border-radius: 16px;
+    transform: translate(-50%, -50%) scale(0.84);
+    padding: 15px 34px;
+    font-size: 25px;
+    font-weight: 800;
+    color: #fffdf5;
+    background: linear-gradient(135deg, rgba(145, 22, 34, 0.90), rgba(16, 48, 36, 0.92));
+    border: 2px solid rgba(255, 222, 130, 0.85);
+    border-radius: 18px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
     opacity: 0;
-    transition: opacity 0.35s, transform 0.35s;
+    transition: opacity 0.28s, transform 0.28s;
     pointer-events: none;
     white-space: nowrap;
 }
-#zone-banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#zone-banner.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+}
 
-/* ---- 加入弹窗 ---- */
+/* ---- 輪到你的回合：螢幕邊緣光暈與正中央大骰子 ---- */
+#your-turn-vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 14;
+    pointer-events: none;
+    box-shadow: inset 0 0 80px rgba(255, 196, 61, 0.42), inset 0 0 28px rgba(230, 57, 70, 0.38);
+    animation: vignettePulse 1.6s ease-in-out infinite;
+}
+@keyframes vignettePulse {
+    0%, 100% { opacity: 0.65; }
+    50%      { opacity: 1; }
+}
+
+#center-turn-overlay {
+    position: fixed;
+    z-index: 22;
+    top: 53%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 36px;
+    border-radius: 22px;
+    background: radial-gradient(circle at 50% 0%, rgba(180, 28, 42, 0.91), rgba(12, 26, 46, 0.93));
+    border: 2.5px solid #ffd166;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65), 0 0 36px rgba(255, 209, 102, 0.42);
+    backdrop-filter: blur(8px);
+    animation: centerOverlayPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes centerOverlayPop {
+    from { opacity: 0; transform: translate(-50%, -44%) scale(0.84); }
+    to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+.your-turn-badge {
+    font-size: 23px;
+    font-weight: 900;
+    color: #fff4c2;
+    letter-spacing: 1.5px;
+    margin-bottom: 14px;
+    text-shadow: 0 2px 12px rgba(255, 180, 40, 0.72);
+    animation: turnBadgePulse 1.25s ease-in-out infinite;
+}
+@keyframes turnBadgePulse {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.06); }
+}
+
+#center-dice-card {
+    width: 112px;
+    height: 112px;
+    border-radius: 24px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.25), rgba(255, 209, 102, 0.14));
+    border: 2.5px solid rgba(255, 232, 160, 0.88);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), inset 0 0 20px rgba(255, 220, 120, 0.30);
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+#center-dice-card:hover {
+    transform: scale(1.07);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.52), 0 0 24px rgba(255, 214, 102, 0.55);
+}
+#center-dice-value {
+    font-size: 60px;
+    font-weight: 900;
+    color: #fff9e2;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+#center-dice-value.rolling {
+    animation: diceSpin 0.34s linear infinite;
+}
+.center-roll-btn {
+    font-size: 17px;
+    padding: 11px 28px;
+    border-radius: 12px;
+}
+.center-turn-sub {
+    margin-top: 9px;
+    font-size: 12px;
+    color: #dce9f7;
+    white-space: nowrap;
+}
+
+/* ---- 連線大廳：配對動畫與綠色打勾確認列表 ---- */
+.lobby-card {
+    width: 420px;
+}
+.lobby-phase-title {
+    color: #ffe28a;
+    font-size: 18px;
+    margin-bottom: 6px;
+}
+.confirm-title {
+    color: #ffe28a;
+    font-size: 18px;
+    margin: 4px 0 6px;
+}
+.match-spinner {
+    width: 44px;
+    height: 44px;
+    border: 4px solid rgba(255, 255, 255, 0.16);
+    border-top-color: #ffd166;
+    border-radius: 50%;
+    margin: 12px auto 14px;
+    animation: lobbySpin 0.85s linear infinite;
+}
+@keyframes lobbySpin {
+    to { transform: rotate(360deg); }
+}
+
+#match-found-list,
+#confirm-player-list {
+    list-style: none;
+    margin: 12px 0 14px;
+    text-align: left;
+}
+.match-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 224, 150, 0.25);
+    font-size: 13px;
+    animation: confirmPop 0.25s ease;
+}
+.match-row-tag {
+    font-size: 11.5px;
+    color: #8ce99a;
+    font-weight: 700;
+}
+
+.confirm-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    margin-bottom: 7px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 13px;
+    transition: background 0.25s, border-color 0.25s, transform 0.2s;
+}
+.confirm-row.is-confirmed {
+    background: rgba(34, 197, 94, 0.20);
+    border-color: rgba(74, 222, 128, 0.72);
+    animation: confirmPop 0.24s ease;
+}
+@keyframes confirmPop {
+    0%   { transform: scale(0.95); opacity: 0.65; }
+    100% { transform: scale(1); opacity: 1; }
+}
+.confirm-player-name {
+    font-weight: 700;
+    color: #f4f8fc;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.confirm-status {
+    color: #ffd97a;
+    font-size: 12px;
+    white-space: nowrap;
+    margin-left: 8px;
+}
+.confirm-status.checked {
+    color: #4ade80;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.green-check-icon {
+    background: #22c55e;
+    color: #062814;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 900;
+    box-shadow: 0 0 10px rgba(34, 197, 94, 0.65);
+}
+
+.agree-btn {
+    color: #ffffff;
+    background: linear-gradient(180deg, #22c55e, #15803d);
+    border: 1px solid rgba(187, 247, 208, 0.52);
+    box-shadow: 0 4px 12px rgba(22, 163, 74, 0.42);
+}
+
+/* ---- 彈窗（開局設定 & 完賽榜單） ---- */
 .modal {
     position: fixed;
     inset: 0;
@@ -227,37 +573,156 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(4, 12, 20, 0.55);
+    background: rgba(4, 10, 22, 0.56);
+    backdrop-filter: blur(3px);
 }
 .modal.hidden { display: none; }
-.modal-content {
-    width: 320px;
-    background: rgba(10, 28, 44, 0.95);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 14px;
-    padding: 24px;
+
+.festive-card {
+    width: 390px;
+    max-width: 92vw;
+    background: linear-gradient(165deg, rgba(14, 32, 54, 0.96), rgba(11, 22, 38, 0.97));
+    border: 1.5px solid rgba(255, 217, 122, 0.55);
+    border-radius: 18px;
+    padding: 22px 24px;
     text-align: center;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
 }
-.modal-content h2 { margin-bottom: 12px; color: #ffd97a; }
-#player-id { font-size: 12px; color: #a8c4d8; margin-bottom: 10px; }
+.card-garland {
+    font-size: 16px;
+    letter-spacing: 5px;
+    margin-bottom: 6px;
+}
+.festive-card h2 {
+    margin-bottom: 6px;
+    color: #ffe082;
+    font-size: 22px;
+}
+.modal-subtitle {
+    font-size: 12.5px;
+    color: #c5daec;
+    margin-bottom: 14px;
+    line-height: 1.55;
+}
+.modal-subtitle strong {
+    color: #ffe394;
+}
+.field-label {
+    display: block;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffd97a;
+    margin: 8px 0 5px;
+}
 #player-name-input {
     width: 100%;
-    padding: 10px;
-    margin-bottom: 10px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    background: rgba(255, 255, 255, 0.08);
+    padding: 10px 12px;
+    margin-bottom: 4px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 224, 140, 0.35);
+    background: rgba(255, 255, 255, 0.10);
     color: #fff;
     font-size: 15px;
     text-align: center;
+    outline: none;
 }
-#player-info { margin-top: 10px; font-size: 12px; color: #a8c4d8; line-height: 1.6; }
+#player-name-input:focus {
+    border-color: #ffd166;
+    background: rgba(255, 255, 255, 0.15);
+}
 
-.hidden { display: none; }
+.pill-group {
+    display: flex;
+    gap: 6px;
+    justify-content: space-between;
+}
+.pill-btn {
+    flex: 1;
+    margin: 0;
+    padding: 8px 6px;
+    font-size: 12.5px;
+    color: #d6e6f5;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: none;
+}
+.pill-btn.active {
+    color: #162436;
+    background: linear-gradient(180deg, #ffe28a, #f4b942);
+    border-color: #fff1b8;
+}
+.rules-hint {
+    margin-top: 8px;
+    font-size: 11px;
+    color: #9fbBD3;
+    line-height: 1.5;
+}
 
-/* ---- 窄屏幕 ---- */
+/* ---- 完賽結算榜 ---- */
+.podium-card {
+    width: 440px;
+}
+#podium-list {
+    list-style: none;
+    margin: 10px 0 16px;
+    text-align: left;
+    max-height: 265px;
+    overflow-y: auto;
+}
+#podium-list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    font-size: 13.5px;
+}
+#podium-list li.rank-1 {
+    background: linear-gradient(90deg, rgba(255, 209, 102, 0.28), rgba(255, 209, 102, 0.08));
+    border-color: rgba(255, 215, 100, 0.65);
+}
+#podium-list li.rank-2 {
+    background: rgba(210, 222, 235, 0.14);
+    border-color: rgba(210, 222, 235, 0.38);
+}
+#podium-list li.rank-3 {
+    background: rgba(205, 133, 63, 0.16);
+    border-color: rgba(205, 133, 63, 0.40);
+}
+#podium-list li.human-row {
+    box-shadow: inset 0 0 0 1.5px rgba(255, 230, 140, 0.7);
+}
+.podium-medal {
+    font-size: 19px;
+    width: 30px;
+    text-align: center;
+    font-weight: 800;
+}
+.podium-name {
+    font-weight: 700;
+    flex: 1;
+}
+.podium-detail {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffe7a3;
+    white-space: nowrap;
+}
+.podium-actions {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+}
+
+.hidden { display: none !important; }
+
+/* ---- 窄螢幕 ---- */
 @media (max-width: 900px) {
     #message-panel { width: 250px; }
-    #side-panel { width: 170px; }
-    #turn-banner { max-width: 30vw; }
+    #side-panel { width: 185px; }
+    #turn-banner { max-width: 26vw; }
 }

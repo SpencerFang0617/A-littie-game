@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎄 聖誕樹大冒險 Christmas Tree Climb</title>
+    <link rel="stylesheet" href="./static/style.css">
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "./static/vendor/three.module.min.js",
+                "three/addons/": "./static/vendor/"
+            }
+        }
+    </script>
+</head>
+<body>
+    <!-- 3D 場景畫布 -->
+    <div id="scene-container"></div>
+
+    <!-- 頂欄 -->
+    <header id="topbar" class="hud">
+        <h1>🎄 聖誕樹大冒險</h1>
+        <div id="turn-banner">準備連線配對…</div>
+        <div class="topbar-actions">
+            <button id="camera-toggle-btn" class="icon-btn" title="切換跟隨鏡頭 / 全景視角 (C 鍵)">🎯 跟隨鏡頭</button>
+            <button id="quality-toggle-btn" class="icon-btn" title="切換低階流暢模式 (L 鍵)">✨ 高畫質</button>
+        </div>
+    </header>
+
+    <!-- 右側：參賽者即時進度 + 聖誕樹高度條 -->
+    <aside id="side-panel" class="hud">
+        <h2>🎄 攀爬排行榜</h2>
+        <ul id="player-list"></ul>
+        <div id="elevation-track" title="84 顆裝飾球攀爬進度">
+            <div id="elevation-fill"></div>
+            <div id="elevation-markers"></div>
+            <span class="elev-label top">⭐ 樹頂星 (83)</span>
+            <span class="elev-label bottom">🎁 樹底 (0)</span>
+        </div>
+    </aside>
+
+    <!-- 左下：冒險動態 -->
+    <section id="message-panel" class="hud">
+        <h2>🔔 冒險動態</h2>
+        <ul id="message-log"></ul>
+    </section>
+
+    <!-- 右下：精簡狀態與骰子紀錄區 -->
+    <section id="controls" class="hud">
+        <div id="active-actor-tag">等待配對</div>
+        <div id="dice-display">
+            <div id="dice-box"><span id="dice-value">🎲</span></div>
+        </div>
+        <div class="control-btns">
+            <button id="restart-game-btn" class="secondary-btn">🔄 重新配對</button>
+            <button id="show-podium-btn" class="secondary-btn hidden">🏆 完賽榜單</button>
+        </div>
+        <p id="self-status"></p>
+    </section>
+
+    <!-- 中央橫幅（分層 / 滑落 / 摘星） -->
+    <div id="zone-banner" class="hidden"></div>
+
+    <!-- 輪到玩家時的螢幕邊緣金紅脈衝光暈與正中央大骰子操作層 -->
+    <div id="your-turn-vignette" class="hidden"></div>
+    <div id="center-turn-overlay" class="hidden">
+        <div class="your-turn-badge">🔔 輪到你的回合！</div>
+        <div id="center-dice-card" title="點擊擲骰子（或按空白鍵）">
+            <span id="center-dice-value">🎲</span>
+        </div>
+        <button id="roll-dice-btn" class="primary-btn center-roll-btn">🎲 點擊擲骰子 (空白鍵)</button>
+        <div class="center-turn-sub" id="center-turn-sub">第 1 輪｜點擊骰子或按空白鍵前進</div>
+    </div>
+
+    <!-- 連線大廳：輸入暱稱 → 配對搜尋 → 全員綠色打勾確認 -->
+    <div id="start-modal" class="modal">
+        <div class="modal-content festive-card lobby-card">
+            <div class="card-garland">❄️ 🎄 ⭐ 🎄 ❄️</div>
+
+            <!-- 階段 A：輸入暱稱 -->
+            <div id="lobby-step-entry">
+                <h2>🎄 聖誕樹大冒險</h2>
+                <p class="modal-subtitle">
+                    戴上聖誕帽，沿著起伏的 <strong>84 顆裝飾球與小鋼珠鍊條</strong>爬上樹頂摘星！<br>
+                    每局隨機生成冰刺壞球——踩中會坐在聖誕樹枝上滑落到下一圈！
+                </p>
+                <label class="field-label" for="player-name-input">你的遊戲暱稱</label>
+                <input type="text" id="player-name-input" value="" placeholder="輸入暱稱（系統將自動配發 #編號）" maxlength="10">
+                <button id="start-match-btn" class="primary-btn full-btn">🔍 開始連線配對</button>
+                <div class="rules-hint">
+                    🎲 輪到你時點擊畫面中央大骰子或按空白鍵｜🎥 換人時鏡頭自動沿樹旋轉跟隨｜⭐ 抵達樹頂星即完賽結算
+                </div>
+            </div>
+
+            <!-- 階段 B：配對搜尋房間 -->
+            <div id="lobby-step-matching" class="hidden">
+                <div class="match-spinner"></div>
+                <h3 id="match-status-title" class="lobby-phase-title">正在搜尋聖誕派對房間…</h3>
+                <p id="match-status-sub" class="modal-subtitle">已配對玩家 1 / 4，請稍候…</p>
+                <ul id="match-found-list"></ul>
+            </div>
+
+            <!-- 階段 C：找到對局，等待全員綠色打勾確認 -->
+            <div id="lobby-step-confirm" class="hidden">
+                <h3 class="confirm-title">🔔 已找到對局！等待全員確認 (<span id="confirm-count">0</span>/4)</h3>
+                <p class="modal-subtitle">請點擊下方確認按鈕進入聖誕樹賽場</p>
+                <ul id="confirm-player-list"></ul>
+                <button id="confirm-ready-btn" class="agree-btn full-btn">✅ 確認準備</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 玩家登頂完賽結算彈窗 -->
+    <div id="podium-modal" class="modal hidden">
+        <div class="modal-content festive-card podium-card">
+            <div class="card-garland">🌟 🏆 🎄 🏆 🌟</div>
+            <h2>🏆 聖誕樹登頂結算榜</h2>
+            <p id="podium-subtitle" class="modal-subtitle"></p>
+            <ol id="podium-list"></ol>
+            <div class="podium-actions">
+                <button id="podium-restart-btn" class="primary-btn">🎄 重新配對再玩一局</button>
+                <button id="podium-close-btn" class="secondary-btn">👀 觀賞聖誕樹</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="./static/script.js"></script>
+</body>
+</html>
