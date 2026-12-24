@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>螺旋登山 Spiral Climb</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "/static/vendor/three.module.min.js",
+                "three/addons/": "/static/vendor/"
+            }
+        }
+    </script>
+</head>
+<body>
+    <!-- 3D 场景画布 -->
+    <div id="scene-container"></div>
+
+    <!-- 顶栏 -->
+    <header id="topbar" class="hud">
+        <h1>🏔️ 螺旋登山</h1>
+        <div id="turn-banner">等待玩家加入…</div>
+    </header>
+
+    <!-- 右侧：玩家列表 + 海拔进度 -->
+    <aside id="side-panel" class="hud">
+        <h2>登山隊</h2>
+        <ul id="player-list"></ul>
+        <div id="elevation-track">
+            <div id="elevation-fill"></div>
+            <div id="elevation-markers"></div>
+            <span class="elev-label top">山頂</span>
+            <span class="elev-label bottom">山脚</span>
+        </div>
+    </aside>
+
+    <!-- 左下：訊息日誌 -->
+    <section id="message-panel" class="hud">
+        <h2>訊息日誌</h2>
+        <ul id="message-log"></ul>
+    </section>
+
+    <!-- 右下：操作区 -->
+    <section id="controls" class="hud">
+        <div id="dice-display"><span id="dice-value">🎲</span></div>
+        <button id="roll-dice-btn" disabled>擲骰子</button>
+        <button id="reset-game-btn">提議重置</button>
+        <div id="reset-request-section" class="hidden">
+            <p>有玩家提議重置，要同意嗎？</p>
+            <button id="agree-reset-btn">同意</button>
+            <button id="disagree-reset-btn">不同意</button>
+        </div>
+        <p id="self-status"></p>
+    </section>
+
+    <!-- 中央横幅（区域 / 登顶 / 胜负） -->
+    <div id="zone-banner" class="hidden"></div>
+
+    <!-- 加入游戏弹窗 -->
+    <div id="player-info-modal" class="modal">
+        <div class="modal-content">
+            <h2>加入登山隊</h2>
+            <div id="player-id"></div>
+            <input type="text" id="player-name-input" placeholder="輸入你的名字" maxlength="12">
+            <button id="join-game-btn">開始</button>
+            <div id="player-info"></div>
+        </div>
+    </div>
+
+    <script type="module" src="/static/script.js"></script>
+</body>
+</html>
