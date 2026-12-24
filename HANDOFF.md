@@ -26,12 +26,11 @@ HANDOFF.md                  # 本文件
 
 ## 2. 核心設計與常數對照
 
-- **4 圈下多上少波浪起伏路徑（`loopTurn` + `trailPoint`）**：
-  - `PATH_LENGTH = 84`（`0` 樹底起點 ～ `83` 樹頂聖誕星），`TOTAL_LOOPS = 4`。
-  - 第 1 圈 **29 格**（`0..28`）→ 第 2 圈 **23 格**（`29..51`）→ 第 3 圈 **18 格**（`52..69`）→ 第 4 圈 **14 格**（`70..83`）。
-  - 垂直間距拉大後加入隨角度變化的高低波浪（`waveY`）與內外擺動（`waveR`）。
-- **小鋼珠串連珠鍊（`buildSteelBeadChains`）**：
-  - 細金屬鋼芯（`TubeGeometry`）貫穿等弧長排列的高反射不鏽鋼小鋼珠（`InstancedMesh`）。
+- **4 圈三種主題風格路徑與樹葉法線修正（`buildPineTierGeometry` + `trailPoint` + `buildPathNodes`）**：
+  - `buildPineTierGeometry()` 修正三角形繞序為外法線朝外（`(a, a+1, b)` / `(b, a+1, b+1)`），並將樹冠抬高至 `FOLIAGE_BOT_Y = 14.5`（露出樹幹與內圈裝飾禮物空間）。
+  - `PATH_LENGTH = 84`，第 1 圈 **29 格**（`0..28` 堆疊禮物盒跳躍層）、第 2～3 圈 **41 格**（`29..69` 5 種形狀吊飾，由上方松枝以垂直吊線垂掛；僅 `CHAIN_SEGMENTS` 區段有小鋼珠鍊連線）、第 4 圈 **14 格**（`70..83` 嚴格靜止的六角雪花平臺 `isStaticPlatform: true`，旁邊新增 `topSnow` 六角冰晶雪花，且樹冠本身仍以 `buildUpperDecorativeOrnaments()` 垂掛裝飾吊飾）。
+- **跳躍 vs. 珠鍊滑行雙動作切換（`animateMoveAlongPath`）**：
+  - 無連線區段執行拋物線跳躍（`applyJumpPose`）；有小鋼珠鍊連線區段執行貼鍊滑行（`glideChainPoint` + `applyChainGlidePose` 與腳下微火花）。
 - **全格落點對應表 × 每局隨機陷阱（`CELL_DROP_MAP` + `generateRandomTraps`）**：
   - `CELL_DROP_MAP` 明確列出 `1..82` 每一格對應正下方那一圈最近裝飾球的編號。
   - 每局於第 2～4 圈隨機挑選 14～21 顆不重疊、不連續二次觸發的冰刺陷阱球並重繪結霜滑道。

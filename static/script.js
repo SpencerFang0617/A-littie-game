@@ -10,17 +10,35 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/OrbitControls.js';
 
-// ---------- 遊戲與 4 圈起伏路徑常數 ----------
+// ---------- 遊戲與 4 圈分層起伏路徑常數 ----------
 const PATH_LENGTH = 84;
 const END_POSITION = PATH_LENGTH - 1;   // 第 83 格：樹頂聖誕星
 const TOTAL_LOOPS = 4;                  // 共繞樹 4 圈（下圈步數多、上圈步數少）
-// 第 1 圈：0..28（29 格）｜第 2 圈：29..51（23 格）｜第 3 圈：52..69（18 格）｜第 4 圈：70..83（14 格）
-const BASE_RADIUS = 32.5;
-const TOP_RADIUS = 5.6;
-const TREE_HEIGHT = 62;
-const START_Y = 5.2;
+// 第 1 圈：0..28（29 格，樹底禮物盒層）
+// 第 2 圈：29..51（23 格，多形狀垂掛裝飾球 + 間歇小鋼珠鍊）
+// 第 3 圈：52..69（18 格，多形狀垂掛裝飾球 + 間歇小鋼珠鍊）
+// 第 4 圈：70..83（14 格，懸浮靜止雪花平臺 + 頂層飄落雪花）
+const FOLIAGE_BOT_Y = 14.5;             // 樹葉抬高至 14.5，底下留出空間給樹幹與禮物盒
+const TREE_HEIGHT = 65.0;               // 樹葉頂部高度
+const FOLIAGE_BASE_R = 27.2;
+const FOLIAGE_TOP_R = 4.6;
 const START_ANGLE = -Math.PI / 2;
-const ORNAMENT_OUTSET = 2.35;
+
+// 裝飾球與裝飾球之間有小鋼珠鍊條連接的區段（未列出的區段用跳躍動作，有連線的區段用滑行動作）
+const CHAIN_SEGMENTS = new Set([
+    29, 30,         // 3 顆串連 (29-30-31)，31->32 跳躍
+    32, 33, 34,     // 4 顆串連 (32-33-34-35)，35->36、36->37 跳躍
+    37, 38,         // 3 顆串連，39->40 跳躍
+    40, 41, 42,     // 4 顆串連，43->44、44->45 跳躍
+    45, 46,         // 3 顆串連，47->48 跳躍
+    48, 49, 50,     // 4 顆串連，51->52 換圈跳躍
+    52, 53,         // 第 3 圈串連，54->55、55->56 跳躍
+    56, 57, 58,     // 串連，59->60 跳躍
+    60, 61,         // 串連，62->63、63->64 跳躍
+    64, 65, 66,     // 串連，67->68 跳躍
+    68,             // 68-69 串連，69->70 跳上頂層雪花平臺！
+]);
+const hasChainSegment = m => CHAIN_SEGMENTS.has(m);
 
 // 每一格對應正下方那一圈最近裝飾球的完整對照表（由於下圈球多、上圈球少，預先建立每格一對一落點關係）
 // 第 1 圈（1..28）已是樹底最下圈故對應 0；第 2~4 圈（29..82）皆精確對應正下方樹坡那圈最近的球號：
@@ -133,7 +151,7 @@ function drawRoundRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
-// ---------- 4 圈下多上少 + 高低波浪起伏路徑數學 ----------
+// ---------- 4 圈下多上少 + 分層風格起伏路徑數學 ----------
 // 將格號 i (0..83，支援小數) 轉換為連續圈數 turn (0.0 .. 4.0)
 function loopTurn(i) {
     const idx = clamp(i, 0, END_POSITION);
@@ -143,35 +161,63 @@ function loopTurn(i) {
     return 3 + (idx - 70) / 13;                   // 第 4 圈：14 格（抵達 83 = 4.0 圈）
 }
 
-const heightFraction = i => loopTurn(i) / TOTAL_LOOPS; // 0.0 -> 1.0 均勻分佈於 4 圈高度
-const coreRadiusAt = s => lerp(BASE_RADIUS, TOP_RADIUS, Math.pow(clamp(s, 0, 1), 0.90));
-const baseHeightAt = s => START_Y + (TREE_HEIGHT - START_Y) * clamp(s, 0, 1);
+const heightFraction = i => loopTurn(i) / TOTAL_LOOPS; // 0.0 -> 1.0
+const foliageRadiusAtY = y => {
+    const sf = clamp((y - FOLIAGE_BOT_Y) / (TREE_HEIGHT - FOLIAGE_BOT_Y), 0, 1);
+    return lerp(FOLIAGE_BASE_R, FOLIAGE_TOP_R, Math.pow(sf, 0.90));
+};
+const coreRadiusAt = s => lerp(FOLIAGE_BASE_R, FOLIAGE_TOP_R, Math.pow(clamp(s, 0, 1), 0.90));
 const angleAt = i => START_ANGLE + loopTurn(i) * Math.PI * 2;
 
-function trailPoint(i, out) {
-    const idx = clamp(i, 0, END_POSITION);
+function giftTrailPoint(idx, out) {
     const turn = loopTurn(idx);
-    const s = turn / TOTAL_LOOPS;
     const theta = START_ANGLE + turn * Math.PI * 2;
+    const u = clamp(idx / 28, 0, 1);
+    const stair = smooth01((idx - 21) / 7.5); // 21..28 疊高階梯銜接第 2 圈裝飾球
+    const waveY = (idx < 0.5 ? 0 : 1.35 * Math.sin(idx * 1.7) + 0.85 * Math.cos(idx * 2.9)) * (1 - stair * 0.5);
+    const y = lerp(3.0, 6.2, u * 0.7) + stair * 8.4 + Math.max(-1.1, waveY);
+    const r = lerp(30.8, 28.6, stair) + (idx < 0.5 ? 0 : 1.6 * Math.sin(theta * 5.0 + 0.6));
+    out = out || new THREE.Vector3();
+    return out.set(Math.cos(theta) * r, y, Math.sin(theta) * r);
+}
 
-    // 起點與終點前後 2 格平滑收斂，中間全段皆有豐富的高低起伏與內外擺動
-    const taper = smooth01(idx / 2.0) * smooth01((END_POSITION - idx) / 2.0);
-    const ampY = lerp(3.3, 1.85, s) * taper;
-    const waveY = ampY * (0.62 * Math.sin(theta * 4.0 + s * 1.4) + 0.38 * Math.cos(theta * 7.0 - s * 1.1));
-    const waveR = lerp(1.5, 0.7, s) * taper * (0.5 + 0.5 * Math.sin(theta * 5.0 + 0.8));
+function upperTrailPoint(idx, out) {
+    const turn = loopTurn(idx);
+    const theta = START_ANGLE + turn * Math.PI * 2;
+    const sFoliage = clamp((turn - 1.0) / 3.0, 0, 1); // 0.0 (29) -> 1.0 (83)
+    const taper = smooth01((idx - 28.5) / 2.0) * smooth01((END_POSITION - idx) / 2.0);
+    const baseY = lerp(16.8, 62.2, sFoliage);
+    const ampY = lerp(2.8, 1.5, sFoliage) * taper;
+    const waveY = ampY * (0.62 * Math.sin(theta * 4.0 + sFoliage * 1.4) + 0.38 * Math.cos(theta * 7.0 - sFoliage * 1.1));
+    const y = baseY + waveY;
 
-    const r = coreRadiusAt(s) + ORNAMENT_OUTSET + waveR;
-    const y = baseHeightAt(s) + waveY;
+    // 第 4 圈（70..83）雪花平臺懸浮於樹冠較外側，第 2~3 圈裝飾球貼近松枝下緣垂直垂掛
+    const snowBlend = smooth01((idx - 69.0) / 1.2);
+    const outset = lerp(1.55, 3.75, snowBlend);
+    const waveR = lerp(1.15, 0.55, sFoliage) * taper * (0.5 + 0.5 * Math.sin(theta * 5.0 + 0.8));
+    const r = foliageRadiusAtY(y) + outset + waveR;
 
     out = out || new THREE.Vector3();
     return out.set(Math.cos(theta) * r, y, Math.sin(theta) * r);
+}
+
+function trailPoint(i, out) {
+    const idx = clamp(i, 0, END_POSITION);
+    out = out || new THREE.Vector3();
+    if (idx <= 28) return giftTrailPoint(idx, out);
+    if (idx >= 29) return upperTrailPoint(idx, out);
+    const a = giftTrailPoint(28);
+    const b = upperTrailPoint(29);
+    return out.lerpVectors(a, b, smooth01(idx - 28));
 }
 
 function trailTangent(i, out) {
     const p1 = trailPoint(clamp(i - 0.08, 0, END_POSITION));
     const p2 = trailPoint(clamp(i + 0.08, 0, END_POSITION));
     out = out || new THREE.Vector3();
-    return out.subVectors(p2, p1).normalize();
+    out.subVectors(p2, p1);
+    if (out.lengthSq() < 1e-6) return out.set(1, 0, 0);
+    return out.normalize();
 }
 
 // 第 m 與 m+1 顆裝飾球之間小鋼珠鍊條的垂墜曲線（u: 0 -> 1）
@@ -181,10 +227,8 @@ function chainCurvePoint(m, u, out) {
     const tA = trailTangent(m);
     const tB = trailTangent(m + 1);
 
-    const offA = m === 0 ? 0.96 : 0.48;
-    const offB = (m + 1) === END_POSITION ? 0.52 : 0.48;
-    const anchorA = pA.clone().addScaledVector(tA, offA).add(new THREE.Vector3(0, -0.13, 0));
-    const anchorB = pB.clone().addScaledVector(tB, -offB).add(new THREE.Vector3(0, -0.13, 0));
+    const anchorA = pA.clone().addScaledVector(tA, 0.48).add(new THREE.Vector3(0, -0.13, 0));
+    const anchorB = pB.clone().addScaledVector(tB, -0.48).add(new THREE.Vector3(0, -0.13, 0));
 
     const rA = Math.hypot(anchorA.x, anchorA.z);
     const rB = Math.hypot(anchorB.x, anchorB.z);
@@ -202,7 +246,18 @@ function chainCurvePoint(m, u, out) {
     return out.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
 }
 
-// 陷阱滑樹軌跡：從上方陷阱球往內坐上積雪松枝，順著樹坡滑落到 CELL_DROP_MAP 對應的下圈裝飾球
+// 角色沿著有連線的小鋼珠鍊滑過去時的軌跡（頭尾精準銜接裝飾球頂部站立點，中段貼合垂墜鍊條）
+function glideChainPoint(m, u, out) {
+    const pA = trailPoint(m);
+    const pB = trailPoint(m + 1);
+    const cPt = chainCurvePoint(m, u);
+    const lin = new THREE.Vector3().lerpVectors(pA, pB, u);
+    const endPin = Math.pow(Math.sin(Math.PI * clamp(u, 0, 1)), 0.45);
+    out = out || new THREE.Vector3();
+    return out.lerpVectors(lin, cPt.add(new THREE.Vector3(0, 0.13, 0)), endPin);
+}
+
+// 陷阱滑樹軌跡：從上方陷阱球/雪花往內坐上積雪松枝，順著樹坡滑落到 CELL_DROP_MAP 對應的下圈格子
 function treeSlidePoint(fromCell, toCell, u, withTierBounce = true, out) {
     const pStart = trailPoint(fromCell);
     const pEnd = trailPoint(toCell);
@@ -210,29 +265,26 @@ function treeSlidePoint(fromCell, toCell, u, withTierBounce = true, out) {
     const angEnd = Math.atan2(pEnd.z, pEnd.x);
     const ang = angStart + shortestAngleDelta(angStart, angEnd) * u;
 
-    const sStart = heightFraction(fromCell);
-    const sEnd = heightFraction(toCell);
-    const sNow = lerp(sStart, sEnd, u);
-
     const onBranchEnvelope = Math.sin(Math.PI * clamp(u, 0, 1));
+    const yLinear = lerp(pStart.y, pEnd.y, u);
     const ballR = lerp(Math.hypot(pStart.x, pStart.z), Math.hypot(pEnd.x, pEnd.z), u);
-    const branchR = coreRadiusAt(sNow) + 0.95;
+    const branchR = foliageRadiusAtY(Math.max(yLinear, FOLIAGE_BOT_Y)) + 0.95;
     const tierBump = withTierBounce
         ? Math.abs(Math.sin(u * Math.PI * 3)) * 0.38 * onBranchEnvelope
         : 0;
 
     const r = lerp(ballR, branchR, Math.pow(onBranchEnvelope, 0.55)) + tierBump * 0.35;
-    const y = lerp(pStart.y, pEnd.y, u) + tierBump;
+    const y = yLinear + tierBump;
 
     out = out || new THREE.Vector3();
     return out.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
 }
 
 function zoneOf(i) {
-    if (i < 29) return '🎁 第1圈・樹底禮物圈';
-    if (i < 52) return '🎄 第2圈・翠綠松枝圈';
-    if (i < 70) return '✨ 第3圈・璀璨彩燈圈';
-    return '⭐ 第4圈・樹頂星光圈';
+    if (i < 29) return '🎁 第1圈・樹底禮物層';
+    if (i < 52) return '🎄 第2圈・彩球吊飾層';
+    if (i < 70) return '✨ 第3圈・珠鍊吊飾層';
+    return '❄️ 第4圈・冰晶雪花層';
 }
 
 // 每局隨機生成 14～21 顆陷阱（利用 CELL_DROP_MAP 查詢每一格對應的下層落點）
@@ -426,9 +478,44 @@ function softCircleTexture() {
 }
 const snowflakeSpriteTex = softCircleTexture();
 
+function snowflakeCrystalTexture() {
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const g = c.getContext('2d');
+    g.translate(32, 32);
+    g.strokeStyle = 'rgba(235, 248, 255, 0.96)';
+    g.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+        g.save();
+        g.rotate((i * Math.PI) / 3);
+        g.lineWidth = 3.2;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(0, -25);
+        g.stroke();
+
+        g.lineWidth = 2.1;
+        g.beginPath();
+        g.moveTo(0, -11); g.lineTo(-6, -17);
+        g.moveTo(0, -11); g.lineTo(6, -17);
+        g.moveTo(0, -18); g.lineTo(-4.5, -22.5);
+        g.moveTo(0, -18); g.lineTo(4.5, -22.5);
+        g.stroke();
+        g.restore();
+    }
+    g.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    g.beginPath();
+    g.arc(0, 0, 3.2, 0, Math.PI * 2);
+    g.fill();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+const snowflakeCrystalTex = snowflakeCrystalTexture();
+
 const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 1200);
-const OVERVIEW_POS = new THREE.Vector3(86, 57, 90);
-const OVERVIEW_TARGET = new THREE.Vector3(0, TREE_HEIGHT * 0.48, 0);
+const OVERVIEW_POS = new THREE.Vector3(88, 56, 94);
+const OVERVIEW_TARGET = new THREE.Vector3(0, TREE_HEIGHT * 0.49, 0);
 camera.position.copy(OVERVIEW_POS);
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -455,9 +542,9 @@ warmFill.position.set(-70, 56, -65);
 scene.add(warmFill);
 
 const treeWarmLights = [];
-[12, 28, 44, 58].forEach((y, idx) => {
+[8, 23, 39, 55].forEach((y, idx) => {
     const ang = idx * 1.6;
-    const rad = coreRadiusAt(y / TREE_HEIGHT) + 8.5;
+    const rad = foliageRadiusAtY(y) + 9.0;
     const pl = new THREE.PointLight(0xffb74d, 48, 62, 1.45);
     pl.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
     scene.add(pl);
@@ -486,13 +573,13 @@ scene.add(ground);
 {
     const skirtGroup = new THREE.Group();
     const redSkirt = new THREE.Mesh(
-        new THREE.CylinderGeometry(32, 36.8, 0.35, 48),
+        new THREE.CylinderGeometry(33.5, 38.0, 0.35, 48),
         new THREE.MeshStandardMaterial({ color: 0x9e1b24, roughness: 0.85 })
     );
     redSkirt.position.y = 0.14;
     redSkirt.receiveShadow = true;
     const goldTrim = new THREE.Mesh(
-        new THREE.TorusGeometry(36.5, 0.45, 10, 64),
+        new THREE.TorusGeometry(37.7, 0.45, 10, 64),
         new THREE.MeshStandardMaterial({ color: 0xf4c44e, metalness: 0.75, roughness: 0.28 })
     );
     goldTrim.rotation.x = Math.PI / 2;
@@ -501,7 +588,7 @@ scene.add(ground);
     scene.add(skirtGroup);
 }
 
-// ---------- 多層積雪松枝聖誕樹 ----------
+// ---------- 多層積雪松枝聖誕樹（已修正外側面三角繞序 + 抬高樹冠留出禮物層空間） ----------
 function buildPineTierGeometry(rTop, rBot, yTop, yBot, scallops, radialSegs = 120, ringSegs = 18) {
     const positions = [];
     const colors = [];
@@ -542,20 +629,22 @@ function buildPineTierGeometry(rTop, rBot, yTop, yBot, scallops, radialSegs = 12
         }
     }
 
+    // 修正繞序：外表面法線朝外（a -> a+1 -> b，b -> a+1 -> b+1），避免從外側看變透明
     for (let j = 0; j < ringSegs; j++) {
         for (let k = 0; k < radialSegs; k++) {
             const a = j * (radialSegs + 1) + k;
             const b = a + radialSegs + 1;
-            indices.push(a, b, a + 1, b, b + 1, a + 1);
+            indices.push(a, a + 1, b, b, a + 1, b + 1);
         }
     }
 
+    // 底部封蓋法線朝下（由樹下仰視可見深綠樹底）
     const bottomStart = ringSegs * (radialSegs + 1);
     const centerIdx = positions.length / 3;
     positions.push(0, yBot + (yTop - yBot) * 0.28, 0);
     colors.push(0.05, 0.18, 0.09);
     for (let k = 0; k < radialSegs; k++) {
-        indices.push(centerIdx, bottomStart + k + 1, bottomStart + k);
+        indices.push(centerIdx, bottomStart + k, bottomStart + k + 1);
     }
 
     const geo = new THREE.BufferGeometry();
@@ -569,23 +658,28 @@ function buildPineTierGeometry(rTop, rBot, yTop, yBot, scallops, radialSegs = 12
 function buildChristmasTree() {
     const treeGroup = new THREE.Group();
 
-    const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(4.2, 6.4, 16, 18),
-        new THREE.MeshStandardMaterial({ color: 0x56351e, roughness: 0.94, flatShading: true })
-    );
-    trunk.position.y = 7.8;
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x56351e, roughness: 0.94, flatShading: true });
+    // 露出一大截樹幹，底部留出空間放置禮物盒
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(4.0, 6.6, 22, 18), trunkMat);
+    trunk.position.y = 11.0;
     trunk.castShadow = true;
     trunk.receiveShadow = true;
     treeGroup.add(trunk);
 
+    const rootBase = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 8.2, 1.6, 14), trunkMat);
+    rootBase.position.y = 0.8;
+    rootBase.receiveShadow = true;
+    treeGroup.add(rootBase);
+
+    const canopyH = TREE_HEIGHT - FOLIAGE_BOT_Y;
     const innerCone = new THREE.Mesh(
-        new THREE.ConeGeometry(BASE_RADIUS * 0.80, TREE_HEIGHT, 24),
+        new THREE.ConeGeometry(FOLIAGE_BASE_R * 0.78, canopyH, 24),
         new THREE.MeshStandardMaterial({ color: 0x0e381b, roughness: 0.95 })
     );
-    innerCone.position.y = TREE_HEIGHT * 0.5 + 3.8;
+    innerCone.position.y = FOLIAGE_BOT_Y + 0.6 + canopyH * 0.5;
     treeGroup.add(innerCone);
 
-    const TIER_COUNT = 8;
+    const TIER_COUNT = 7;
     const pineMat = new THREE.MeshStandardMaterial({
         vertexColors: true,
         emissive: 0x05180b,
@@ -595,17 +689,17 @@ function buildChristmasTree() {
     });
 
     for (let m = 0; m < TIER_COUNT; m++) {
-        const sBot = Math.max(0, (m - 0.08) / TIER_COUNT);
-        const sTop = Math.min(1.03, (m + 1.26) / TIER_COUNT);
-        const yBot = m === 0 ? 4.2 : START_Y + (TREE_HEIGHT - START_Y) * sBot;
+        const sBot = Math.max(0, (m - 0.06) / TIER_COUNT);
+        const sTop = Math.min(1.03, (m + 1.28) / TIER_COUNT);
+        const yBot = FOLIAGE_BOT_Y + canopyH * sBot;
         const yTop = m === TIER_COUNT - 1
-            ? TREE_HEIGHT + 3.5
-            : START_Y + (TREE_HEIGHT - START_Y) * sTop;
+            ? TREE_HEIGHT + 3.2
+            : FOLIAGE_BOT_Y + canopyH * sTop;
 
-        const rBot = coreRadiusAt(clamp(sBot, 0, 1)) + 0.35;
+        const rBot = foliageRadiusAtY(yBot) + 0.45;
         const rTop = m === TIER_COUNT - 1
             ? 0.25
-            : coreRadiusAt(clamp(sTop, 0, 1)) * 0.46;
+            : foliageRadiusAtY(yTop) * 0.48;
 
         const scallops = Math.max(10, 22 - m * 2);
         const tierGeo = buildPineTierGeometry(rTop, rBot, yTop, yBot, scallops);
@@ -678,11 +772,11 @@ const starGroup = new THREE.Group();
     starGroup.add(halo);
 
     starGroup.add(new THREE.PointLight(0xffd166, 62, 48, 1.4));
-    starGroup.position.set(0, TREE_HEIGHT + 6.1, 0);
+    starGroup.position.set(0, TREE_HEIGHT + 5.8, 0);
     scene.add(starGroup);
 }
 
-// ---------- 84 顆聖誕裝飾球 & 一顆一顆小鋼珠串連的珠鍊 ----------
+// ---------- 四層風格節點：禮物盒 (0..28) → 多形狀垂掛吊飾 (29..69) → 靜止雪花平臺 (70..83) ----------
 const ornamentNodes = [];
 
 const capMatSteel = new THREE.MeshStandardMaterial({
@@ -714,130 +808,515 @@ const trapSpikeMat = new THREE.MeshStandardMaterial({
     color: 0xb8f3ff, emissive: 0xff2a55, emissiveIntensity: 0.45, metalness: 0.45, roughness: 0.18,
 });
 
-function buildOrnaments() {
-    const sphereGeoNormal = new THREE.SphereGeometry(1.16, 22, 18);
-    const sphereGeoStart = new THREE.SphereGeometry(1.62, 24, 18);
-    const sphereGeoFinish = new THREE.SphereGeometry(1.55, 24, 18);
+// 樹枝懸掛用的小松枝材質（搭配垂直吊繩）
+const twigPineMat = new THREE.MeshStandardMaterial({
+    color: 0x1d6a34, roughness: 0.88, flatShading: true,
+});
+const twigSnowMat = new THREE.MeshStandardMaterial({
+    color: 0xeaf4fc, roughness: 0.9, flatShading: true,
+});
 
-    const capGeoNormal = new THREE.CylinderGeometry(0.45, 0.54, 0.30, 14);
-    const capGeoStart = new THREE.CylinderGeometry(1.05, 1.15, 0.32, 18);
-    const eyeletGeo = new THREE.TorusGeometry(0.14, 0.042, 8, 14);
-    const spikeGeo = new THREE.ConeGeometry(0.20, 0.86, 6);
+// 頂層雪花平臺材質
+const snowflakeMatNormal = new THREE.MeshStandardMaterial({
+    color: 0xd9f2ff, emissive: 0x4cc9f0, emissiveIntensity: 0.34,
+    metalness: 0.35, roughness: 0.18,
+});
+const snowflakeMatFinish = new THREE.MeshStandardMaterial({
+    color: 0xfff3b0, emissive: 0xffb703, emissiveIntensity: 0.65,
+    metalness: 0.78, roughness: 0.14,
+});
+const snowflakeMatRim = new THREE.MeshStandardMaterial({
+    color: 0xf4fcff, emissive: 0x90e0ef, emissiveIntensity: 0.28,
+    metalness: 0.5, roughness: 0.15,
+});
 
+// 禮物盒層配色
+const GIFT_BOX_COLORS = [0xd62828, 0x1d6fd8, 0x228b4e, 0x8e44ad, 0xe76f51, 0xf4a261, 0xc2185b];
+const GIFT_RIBBON_COLORS = [0xffd166, 0xffffff, 0xffe5b4];
+const giftBoxMats = GIFT_BOX_COLORS.map(hex => new THREE.MeshStandardMaterial({
+    color: hex, roughness: 0.42, metalness: 0.16,
+}));
+const giftRibbonMats = GIFT_RIBBON_COLORS.map(hex => new THREE.MeshStandardMaterial({
+    color: hex, roughness: 0.26, metalness: 0.66,
+}));
+
+// 建立 5 種共享裝飾吊飾幾何（圓球 / 水滴錐墜 / 菱形鑽石 / 聖誕鈴鐺 / 羅紋洋蔥燈籠）
+function createOrnamentGeometries() {
+    const roundGeo = new THREE.SphereGeometry(1.16, 22, 18);
+
+    // 水滴錐墜 (Teardrop Finial)
+    const teardropPts = [
+        new THREE.Vector2(0.01, -1.55),
+        new THREE.Vector2(0.32, -1.05),
+        new THREE.Vector2(0.82, -0.45),
+        new THREE.Vector2(1.02, 0.05),
+        new THREE.Vector2(0.92, 0.58),
+        new THREE.Vector2(0.55, 0.92),
+        new THREE.Vector2(0.24, 1.05),
+    ];
+    const teardropGeo = new THREE.LatheGeometry(teardropPts, 20);
+
+    // 菱形多面寶石 (Diamond Octahedron)
+    const diamondGeo = new THREE.OctahedronGeometry(1.18, 0);
+    diamondGeo.scale(0.96, 1.24, 0.96);
+
+    // 聖誕鈴鐺 (Christmas Bell)
+    const bellPts = [
+        new THREE.Vector2(1.08, -0.95),
+        new THREE.Vector2(0.92, -0.68),
+        new THREE.Vector2(0.76, -0.22),
+        new THREE.Vector2(0.72, 0.26),
+        new THREE.Vector2(0.60, 0.68),
+        new THREE.Vector2(0.32, 0.92),
+        new THREE.Vector2(0.01, 0.98),
+    ];
+    const bellGeo = new THREE.LatheGeometry(bellPts, 20);
+
+    // 羅紋洋蔥燈籠 (Onion Lantern)
+    const onionPts = [
+        new THREE.Vector2(0.01, -1.06),
+        new THREE.Vector2(0.58, -0.82),
+        new THREE.Vector2(1.24, -0.28),
+        new THREE.Vector2(1.30, 0.14),
+        new THREE.Vector2(0.98, 0.62),
+        new THREE.Vector2(0.45, 0.94),
+        new THREE.Vector2(0.18, 1.02),
+    ];
+    const onionGeo = new THREE.LatheGeometry(onionPts, 22);
+
+    return { roundGeo, teardropGeo, diamondGeo, bellGeo, onionGeo };
+}
+const ORN_GEOS = createOrnamentGeometries();
+
+const capGeoNormal = new THREE.CylinderGeometry(0.45, 0.54, 0.30, 14);
+const eyeletGeo = new THREE.TorusGeometry(0.14, 0.042, 8, 14);
+const spikeGeo = new THREE.ConeGeometry(0.20, 0.86, 6);
+const hangerRodGeo = new THREE.CylinderGeometry(0.036, 0.036, 3.25, 8);
+const hangerHookGeo = new THREE.TorusGeometry(0.12, 0.032, 6, 12);
+
+// 在裝飾球正上方伸出積雪松枝，讓吊線從松枝「垂直往下吊」
+function buildOverhangingTwig(inward, stepPos, twigLenOverride = null) {
+    const twigGrp = new THREE.Group();
+    const rCurrent = Math.hypot(stepPos.x, stepPos.z);
+    const rFoliage = foliageRadiusAtY(stepPos.y + 3.2);
+    const span = twigLenOverride ?? Math.max(1.4, rCurrent - rFoliage + 1.15);
+
+    const outDir = inward.clone().negate();
+    const yaw = Math.atan2(outDir.x, outDir.z);
+
+    // 主松枝小枝條（由樹葉內部微斜向下伸到吊線正上方）
+    const branch = new THREE.Mesh(
+        new THREE.ConeGeometry(0.46, span + 1.1, 7),
+        twigPineMat
+    );
+    branch.rotation.x = Math.PI / 2 + 0.14;
+    branch.position.set(0, 0.14, (span - 0.7) * 0.5);
+
+    const branchSnow = new THREE.Mesh(
+        new THREE.ConeGeometry(0.32, span * 0.85, 6),
+        twigSnowMat
+    );
+    branchSnow.rotation.x = Math.PI / 2 + 0.14;
+    branchSnow.position.set(0, 0.30, (span - 0.5) * 0.5);
+
+    twigGrp.add(branch, branchSnow);
+    twigGrp.rotation.y = yaw;
+    twigGrp.position.set(
+        inward.x * (span - 0.25),
+        3.22,
+        inward.z * (span - 0.25)
+    );
+    return twigGrp;
+}
+
+// 組裝單一形狀的裝飾吊飾本體 + 金屬腰帶/經線 + 垂直吊線與上方松枝
+function assembleHangingOrnament(shapeType, defaultMat, stepPos, options = {}) {
+    const {
+        scale = 1.0,
+        hasLeftChain = false,
+        hasRightChain = false,
+        tangent = new THREE.Vector3(1, 0, 0),
+        includeTrapSpikes = false,
+        isFinish = false,
+        twigLen = null,
+    } = options;
+
+    const g = new THREE.Group();
+    g.position.copy(stepPos);
+    g.scale.setScalar(scale);
+
+    // 1. 頂部金屬蒂頭圓台（玩家站立處位於 local y = 0）
+    const cap = new THREE.Mesh(capGeoNormal, capMatGold);
+    cap.position.y = -0.14;
+    cap.castShadow = true;
+    cap.receiveShadow = true;
+    g.add(cap);
+
+    // 2. 只有實際有連線的那一側才加小鋼珠鍊掛環
+    const yaw = Math.atan2(tangent.x, tangent.z);
+    if (hasLeftChain) {
+        const leftRing = new THREE.Mesh(eyeletGeo, capMatSteel);
+        leftRing.position.set(-tangent.x * 0.48, -0.13, -tangent.z * 0.48);
+        leftRing.rotation.y = yaw;
+        g.add(leftRing);
+    }
+    if (hasRightChain) {
+        const rightRing = new THREE.Mesh(eyeletGeo, capMatSteel);
+        rightRing.position.set(tangent.x * 0.48, -0.13, tangent.z * 0.48);
+        rightRing.rotation.y = yaw;
+        g.add(rightRing);
+    }
+
+    // 3. 垂直向下的金屬吊線（從上方松枝垂到球蒂內緣，不刺穿角色站立中央）
+    const inward = new THREE.Vector3(-stepPos.x, 0, -stepPos.z).normalize();
+    const rodX = inward.x * 0.40;
+    const rodZ = inward.z * 0.40;
+    const rod = new THREE.Mesh(hangerRodGeo, capMatGold);
+    rod.position.set(rodX, 1.60, rodZ); // 純垂直 Y 軸！
+    g.add(rod);
+
+    const tieRing = new THREE.Mesh(hangerHookGeo, capMatGold);
+    tieRing.position.set(rodX, -0.02, rodZ);
+    tieRing.rotation.y = Math.atan2(inward.x, inward.z);
+    g.add(tieRing);
+
+    g.add(buildOverhangingTwig(inward, stepPos, twigLen));
+
+    // 4. 依形狀類別建置不同輪廓的裝飾吊飾
+    const primaryMeshes = [];
+    const accentMeshes = [];
+    let bodyGeo = ORN_GEOS.roundGeo;
+    let bodyCenterY = -1.26;
+    let spikeRadius = 1.18;
+
+    if (shapeType === 1) { // 水滴錐墜
+        bodyGeo = ORN_GEOS.teardropGeo;
+        bodyCenterY = -1.28;
+        spikeRadius = 1.02;
+    } else if (shapeType === 2) { // 菱形多面寶石
+        bodyGeo = ORN_GEOS.diamondGeo;
+        bodyCenterY = -1.48;
+        spikeRadius = 1.05;
+    } else if (shapeType === 3) { // 聖誕鈴鐺
+        bodyGeo = ORN_GEOS.bellGeo;
+        bodyCenterY = -1.20;
+        spikeRadius = 0.96;
+    } else if (shapeType === 4) { // 羅紋洋蔥燈籠
+        bodyGeo = ORN_GEOS.onionGeo;
+        bodyCenterY = -1.20;
+        spikeRadius = 1.24;
+    }
+
+    const bodyMat = isFinish ? baubleFinishMat : defaultMat;
+    const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+    bodyMesh.position.y = bodyCenterY;
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    g.add(bodyMesh);
+    primaryMeshes.push(bodyMesh);
+
+    if (shapeType === 0) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.165, 0.048, 8, 26), bandMatGold);
+        ring.position.y = bodyCenterY;
+        ring.rotation.x = Math.PI / 2;
+        g.add(ring);
+        accentMeshes.push(ring);
+    } else if (shapeType === 1) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.01, 0.046, 8, 22), bandMatGold);
+        ring.position.y = bodyCenterY + 0.06;
+        ring.rotation.x = Math.PI / 2;
+        g.add(ring);
+        accentMeshes.push(ring);
+    } else if (shapeType === 2) {
+        const girdle = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.048, 6, 4), bandMatGold);
+        girdle.position.y = bodyCenterY;
+        girdle.rotation.x = Math.PI / 2;
+        girdle.rotation.z = Math.PI / 4;
+        g.add(girdle);
+        accentMeshes.push(girdle);
+    } else if (shapeType === 3) {
+        const lip = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.062, 8, 24), bandMatGold);
+        lip.position.y = bodyCenterY - 0.90;
+        lip.rotation.x = Math.PI / 2;
+        const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), capMatGold);
+        clapper.position.y = bodyCenterY - 1.06;
+        g.add(lip, clapper);
+        accentMeshes.push(lip, clapper);
+    } else if (shapeType === 4) {
+        for (let r = 0; r < 3; r++) {
+            const meridian = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.036, 6, 20), bandMatGold);
+            meridian.scale.set(1.10, 0.88, 1.0);
+            meridian.position.y = bodyCenterY;
+            meridian.rotation.y = (r / 3) * Math.PI;
+            g.add(meridian);
+            accentMeshes.push(meridian);
+        }
+    }
+
+    // 5. 陷阱冰刺（預設隱藏）
+    const spikes = [];
+    if (includeTrapSpikes) {
+        const spikeCount = 8;
+        for (let sc = 0; sc < spikeCount; sc++) {
+            const az = (sc / spikeCount) * Math.PI * 2 + (sc % 2) * 0.2;
+            const elev = sc % 2 === 0 ? 0.20 : -0.26;
+            const dir = new THREE.Vector3(
+                Math.cos(az) * Math.cos(elev),
+                Math.sin(elev),
+                Math.sin(az) * Math.cos(elev)
+            ).normalize();
+            const sp = new THREE.Mesh(spikeGeo, trapSpikeMat);
+            sp.position.set(
+                dir.x * (spikeRadius + 0.22),
+                bodyCenterY + dir.y * (spikeRadius + 0.22),
+                dir.z * (spikeRadius + 0.22)
+            );
+            sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+            sp.visible = false;
+            g.add(sp);
+            spikes.push(sp);
+        }
+    }
+
+    return { group: g, primaryMeshes, accentMeshes, spikes };
+}
+
+// 第 1 圈（0..28）：堆疊在樹底紅金樹裙上的聖誕禮物盒平臺
+function buildGiftNode(i, stepPos, tangent) {
+    const g = new THREE.Group();
+    g.position.copy(stepPos);
+    const yaw = Math.atan2(tangent.x, tangent.z);
+    g.rotation.y = yaw;
+
+    const totalH = Math.max(2.2, stepPos.y - 0.22);
+    const tiers = totalH > 9.0 ? 3 : totalH > 4.6 ? 2 : 1;
+    const baseW = i === 0 ? 3.2 : 2.28 + (i % 3) * 0.18;
+    const baseD = i === 0 ? 3.2 : 2.28 + ((i + 1) % 3) * 0.18;
+    const segH = totalH / tiers;
+
+    for (let t = 0; t < tiers; t++) {
+        // t = 0 為頂層（角色站立盒），t 越大越往下且越寬
+        const scaleW = 1 + t * 0.20;
+        const w = baseW * scaleW;
+        const d = baseD * scaleW;
+        const h = t === 0 ? segH - 0.04 : segH + 0.06;
+        const topY = -t * segH;
+
+        const boxMat = i === 0 && t === 0
+            ? baubleStartMat
+            : giftBoxMats[(i + t * 2) % giftBoxMats.length];
+        const ribMat = giftRibbonMats[(i + t) % giftRibbonMats.length];
+
+        const tierGrp = new THREE.Group();
+        if (t > 0) tierGrp.rotation.y = (t % 2 === 1 ? 0.26 : -0.20);
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(w, h - 0.24, d), boxMat);
+        body.position.y = topY - 0.24 - (h - 0.24) * 0.5;
+        body.castShadow = true;
+        body.receiveShadow = true;
+
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(w * 1.06, 0.24, d * 1.06), boxMat);
+        lid.position.y = topY - 0.12;
+        lid.castShadow = true;
+        lid.receiveShadow = true;
+
+        const rib1 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.08, h * 1.005, d * 0.16), ribMat);
+        rib1.position.y = topY - h * 0.5;
+        const rib2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.16, h * 1.005, d * 1.08), ribMat);
+        rib2.position.y = topY - h * 0.5;
+
+        tierGrp.add(body, lid, rib1, rib2);
+
+        // 頂層緞帶蝴蝶結小裝飾放角落邊緣，確保中央站立區平坦
+        if (t === 0) {
+            const bowL = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.075, 6, 12), ribMat);
+            bowL.position.set(w * 0.34, 0.06, d * 0.34);
+            bowL.rotation.z = 0.5;
+            const bowR = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.075, 6, 12), ribMat);
+            bowR.position.set(w * 0.34, 0.06, -d * 0.34);
+            bowR.rotation.z = -0.5;
+            tierGrp.add(bowL, bowR);
+        }
+
+        g.add(tierGrp);
+    }
+
+    scene.add(g);
+    ornamentNodes.push({
+        index: i,
+        kind: 'gift',
+        isStaticPlatform: false,
+        group: g,
+        primaryMeshes: [],
+        accentMeshes: [],
+        defaultPrimaryMat: null,
+        defaultAccentMat: null,
+        spikes: [],
+        stepPos: stepPos.clone(),
+        baseY: stepPos.y,
+        bounce: 0,
+    });
+}
+
+// 第 4 圈（70..83）：完全靜止的 3D 六角冰晶雪花平臺
+function buildSnowflakeNode(i, stepPos) {
+    const isFinish = i === END_POSITION;
+    const g = new THREE.Group();
+    g.position.copy(stepPos);
+    g.scale.setScalar(isFinish ? 1.28 : 1.0);
+
+    const primaryMat = isFinish ? snowflakeMatFinish : snowflakeMatNormal;
+    const primaryMeshes = [];
+    const accentMeshes = [];
+
+    // 中央六角冰晶平臺（頂面 local y = 0）
+    const centerHex = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.95, 0.82, 0.24, 6),
+        primaryMat
+    );
+    centerHex.position.y = -0.12;
+    centerHex.castShadow = true;
+    centerHex.receiveShadow = true;
+    g.add(centerHex);
+    primaryMeshes.push(centerHex);
+
+    // 3 條交叉主冰晶臂形成六芒雪花
+    const armGeo = new THREE.BoxGeometry(0.24, 0.18, 3.55);
+    const branchGeo = new THREE.BoxGeometry(0.14, 0.15, 0.80);
+    for (let k = 0; k < 3; k++) {
+        const arm = new THREE.Mesh(armGeo, primaryMat);
+        arm.position.y = -0.12;
+        arm.rotation.y = (k * Math.PI) / 3;
+        arm.castShadow = true;
+        arm.receiveShadow = true;
+        g.add(arm);
+        primaryMeshes.push(arm);
+    }
+
+    // 每支晶臂外側一對 V 型分支冰羽
+    for (let a = 0; a < 6; a++) {
+        const ang = (a * Math.PI) / 3;
+        const bx = Math.sin(ang) * 1.15;
+        const bz = Math.cos(ang) * 1.15;
+        [-0.78, 0.78].forEach(tilt => {
+            const twig = new THREE.Mesh(branchGeo, snowflakeMatRim);
+            twig.position.set(bx, -0.12, bz);
+            twig.rotation.y = ang + tilt;
+            g.add(twig);
+            accentMeshes.push(twig);
+        });
+    }
+
+    const innerRim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.76, 0.048, 6, 6),
+        isFinish ? bandMatGold : snowflakeMatRim
+    );
+    innerRim.rotation.x = Math.PI / 2;
+    innerRim.position.y = -0.02;
+    g.add(innerRim);
+    accentMeshes.push(innerRim);
+
+    // 若隨機選為陷阱，在六個外端點長出冰刺（平臺本體依然 100% 靜止不動）
+    const spikes = [];
+    if (!isFinish) {
+        for (let a = 0; a < 6; a++) {
+            const ang = (a * Math.PI) / 3;
+            const sp = new THREE.Mesh(spikeGeo, trapSpikeMat);
+            sp.position.set(Math.sin(ang) * 1.66, 0.24, Math.cos(ang) * 1.66);
+            sp.rotation.z = -Math.sin(ang) * 0.25;
+            sp.rotation.x = Math.cos(ang) * 0.25;
+            sp.visible = false;
+            g.add(sp);
+            spikes.push(sp);
+        }
+    }
+
+    scene.add(g);
+    ornamentNodes.push({
+        index: i,
+        kind: 'snowflake',
+        isStaticPlatform: true, // 嚴格靜止：不跳動、不晃動、不回彈
+        group: g,
+        primaryMeshes,
+        accentMeshes,
+        defaultPrimaryMat: primaryMat,
+        defaultAccentMat: isFinish ? bandMatGold : snowflakeMatRim,
+        spikes,
+        stepPos: stepPos.clone(),
+        baseY: stepPos.y,
+        bounce: 0,
+    });
+}
+
+function buildPathNodes() {
+    const shapeOrder = [0, 2, 1, 4, 3, 0, 3, 2, 4, 1];
     for (let i = 0; i < PATH_LENGTH; i++) {
         const stepPos = trailPoint(i);
         const tangent = trailTangent(i);
-        const isStart = i === 0;
-        const isFinish = i === END_POSITION;
-        const radius = isStart ? 1.62 : isFinish ? 1.55 : 1.16;
-        const sphereGeo = isStart ? sphereGeoStart : isFinish ? sphereGeoFinish : sphereGeoNormal;
 
-        const g = new THREE.Group();
-        g.position.copy(stepPos);
-
-        // 1. 裝飾球頂部金屬蒂頭平台
-        const cap = new THREE.Mesh(isStart ? capGeoStart : capGeoNormal, capMatGold);
-        cap.position.y = -0.14;
-        cap.castShadow = true;
-        cap.receiveShadow = true;
-        g.add(cap);
-
-        // 2. 左右小鋼珠鍊扣環
-        const yaw = Math.atan2(tangent.x, tangent.z);
-        const ringOffset = isStart ? 0.96 : isFinish ? 0.52 : 0.48;
-        if (i > 0) {
-            const leftRing = new THREE.Mesh(eyeletGeo, capMatSteel);
-            leftRing.position.set(-tangent.x * ringOffset, -0.13, -tangent.z * ringOffset);
-            leftRing.rotation.y = yaw;
-            g.add(leftRing);
+        if (i < 29) {
+            buildGiftNode(i, stepPos, tangent);
+        } else if (i < 70) {
+            const shapeType = shapeOrder[(i - 29) % shapeOrder.length];
+            const defaultMat = baubleNormalMats[i % baubleNormalMats.length];
+            const built = assembleHangingOrnament(shapeType, defaultMat, stepPos, {
+                scale: 1.0,
+                hasLeftChain: hasChainSegment(i - 1),
+                hasRightChain: hasChainSegment(i),
+                tangent,
+                includeTrapSpikes: true,
+                isFinish: false,
+            });
+            scene.add(built.group);
+            ornamentNodes.push({
+                index: i,
+                kind: 'ornament',
+                isStaticPlatform: false,
+                group: built.group,
+                primaryMeshes: built.primaryMeshes,
+                accentMeshes: built.accentMeshes,
+                defaultPrimaryMat: defaultMat,
+                defaultAccentMat: bandMatGold,
+                spikes: built.spikes,
+                stepPos: stepPos.clone(),
+                baseY: stepPos.y,
+                bounce: 0,
+            });
+        } else {
+            buildSnowflakeNode(i, stepPos);
         }
-        if (i < END_POSITION) {
-            const rightRing = new THREE.Mesh(eyeletGeo, capMatSteel);
-            rightRing.position.set(tangent.x * ringOffset, -0.13, tangent.z * ringOffset);
-            rightRing.rotation.y = yaw;
-            g.add(rightRing);
-        }
-
-        // 3. 連接回松枝的掛臂（隨波浪外擺長度自動延伸進樹枝內）
-        const s = heightFraction(i);
-        const rCurrent = Math.hypot(stepPos.x, stepPos.z);
-        const armLen = Math.max(1.8, rCurrent - coreRadiusAt(s) + 0.35);
-        const inward = new THREE.Vector3(-stepPos.x, 0, -stepPos.z).normalize();
-        const arm = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.055, 0.07, armLen, 8),
-            capMatGold
-        );
-        arm.position.set(inward.x * (armLen * 0.5), 0.16, inward.z * (armLen * 0.5));
-        arm.quaternion.setFromUnitVectors(
-            new THREE.Vector3(0, 1, 0),
-            new THREE.Vector3(inward.x, 0.22, inward.z).normalize()
-        );
-        g.add(arm);
-
-        // 4. 裝飾球本體
-        const defaultMat = isStart
-            ? baubleStartMat
-            : isFinish
-                ? baubleFinishMat
-                : baubleNormalMats[i % baubleNormalMats.length];
-        const ballCenterY = -0.22 - radius * 0.90;
-        const ballMesh = new THREE.Mesh(sphereGeo, defaultMat);
-        ballMesh.position.y = ballCenterY;
-        ballMesh.castShadow = true;
-        ballMesh.receiveShadow = true;
-        g.add(ballMesh);
-
-        // 5. 赤道雕花環
-        const ringMesh = new THREE.Mesh(
-            new THREE.TorusGeometry(radius * 1.005, 0.048, 8, 26),
-            bandMatGold
-        );
-        ringMesh.position.y = ballCenterY;
-        ringMesh.rotation.x = Math.PI / 2;
-        g.add(ringMesh);
-
-        // 6. 預先建立冰刺（供每局隨機選為陷阱球時啟用顯示）
-        const spikes = [];
-        if (!isStart && !isFinish) {
-            const spikeCount = 8;
-            for (let sc = 0; sc < spikeCount; sc++) {
-                const az = (sc / spikeCount) * Math.PI * 2 + (sc % 2) * 0.2;
-                const elev = sc % 2 === 0 ? 0.22 : -0.28;
-                const dir = new THREE.Vector3(
-                    Math.cos(az) * Math.cos(elev),
-                    Math.sin(elev),
-                    Math.sin(az) * Math.cos(elev)
-                ).normalize();
-                const sp = new THREE.Mesh(spikeGeo, trapSpikeMat);
-                sp.position.set(
-                    dir.x * (radius + 0.26),
-                    ballCenterY + dir.y * (radius + 0.26),
-                    dir.z * (radius + 0.26)
-                );
-                sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-                sp.visible = false;
-                g.add(sp);
-                spikes.push(sp);
-            }
-        }
-
-        scene.add(g);
-        ornamentNodes.push({
-            index: i,
-            group: g,
-            ballMesh,
-            ringMesh,
-            defaultMat,
-            spikes,
-            stepPos: stepPos.clone(),
-            baseY: stepPos.y,
-            bounce: 0,
-        });
     }
 }
-buildOrnaments();
+buildPathNodes();
 
-// 建立「一顆一顆小鋼珠連結」的波珠鍊條（不鏽鋼亮面小圓珠 + 細鋼芯串連）
+// 頂層樹冠本身依然垂掛著一樣的多形狀裝飾吊飾（但不作為行走路線，角色走外圈雪花平臺）
+function buildUpperDecorativeOrnaments() {
+    const rng = mulberry32(20261228);
+    const decoCount = 16;
+    for (let d = 0; d < decoCount; d++) {
+        const u = d / decoCount;
+        const y = lerp(47.2, 61.5, u) + (rng() - 0.5) * 1.4;
+        const ang = START_ANGLE + d * 1.95 + (rng() - 0.5) * 0.4;
+        const r = foliageRadiusAtY(y) + 0.95;
+        const pos = new THREE.Vector3(Math.cos(ang) * r, y, Math.sin(ang) * r);
+        const built = assembleHangingOrnament(
+            d % 5,
+            baubleNormalMats[(d + 2) % baubleNormalMats.length],
+            pos,
+            {
+                scale: 0.78 + (d % 3) * 0.08,
+                hasLeftChain: false,
+                hasRightChain: false,
+                includeTrapSpikes: false,
+                twigLen: 1.5,
+            }
+        );
+        scene.add(built.group);
+    }
+}
+buildUpperDecorativeOrnaments();
+
+// 只在 CHAIN_SEGMENTS 指定的裝飾球區段建立「一顆一顆小鋼珠連結」的波珠鍊條
 function buildSteelBeadChains() {
     const beadPositions = [];
     const wireMaterial = new THREE.MeshStandardMaterial({
@@ -850,7 +1329,8 @@ function buildSteelBeadChains() {
     const pPrev = new THREE.Vector3();
 
     for (let m = 0; m < PATH_LENGTH - 1; m++) {
-        // 取樣該段垂墜弧線並建立穿過小鋼珠中心的細金屬鋼芯線
+        if (!hasChainSegment(m)) continue;
+
         const curvePts = [];
         let approxLen = 0;
         const STEPS = 18;
@@ -867,7 +1347,6 @@ function buildSteelBeadChains() {
         );
         wireGroup.add(wireMesh);
 
-        // 沿著鋼芯等弧長排列一顆一顆分明的不鏽鋼小鋼珠（半徑 0.185，間距 0.44 呈現清晰珠粒感）
         const beadSpacing = 0.44;
         const beadCount = Math.max(4, Math.round(approxLen / beadSpacing));
         for (let k = 1; k < beadCount; k++) {
@@ -898,7 +1377,7 @@ function buildSteelBeadChains() {
 }
 buildSteelBeadChains();
 
-// 動態更新每局隨機陷阱球外觀與對應樹坡結霜滑道
+// 動態更新每局隨機陷阱外觀（支援多形狀吊飾與靜止雪花平臺）與對應樹坡結霜滑道
 const trapChutesGroup = new THREE.Group();
 scene.add(trapChutesGroup);
 const trapChuteMat = new THREE.MeshStandardMaterial({
@@ -912,22 +1391,23 @@ const trapChuteMat = new THREE.MeshStandardMaterial({
 });
 
 function applyActiveTrapsToScene(trapMap) {
-    // 1. 清除上一局的滑道幾何
     while (trapChutesGroup.children.length > 0) {
         const child = trapChutesGroup.children.pop();
         if (child.geometry) child.geometry.dispose();
     }
 
-    // 2. 更新 1..82 號裝飾球材質與冰刺顯示
-    for (let i = 1; i < END_POSITION; i++) {
+    for (let i = 29; i < END_POSITION; i++) {
         const node = ornamentNodes[i];
         const isTrap = trapMap[i] !== undefined;
-        node.ballMesh.material = isTrap ? baubleTrapMat : node.defaultMat;
-        node.ringMesh.material = isTrap ? bandMatTrap : bandMatGold;
+        node.primaryMeshes.forEach(mesh => {
+            mesh.material = isTrap ? baubleTrapMat : node.defaultPrimaryMat;
+        });
+        node.accentMeshes.forEach(mesh => {
+            mesh.material = isTrap ? bandMatTrap : node.defaultAccentMat;
+        });
         node.spikes.forEach(sp => { sp.visible = isTrap; });
     }
 
-    // 3. 為本局隨機選出的陷阱繪製通往正下方對應球的結霜滑道
     Object.keys(trapMap).map(Number).forEach(fromCell => {
         const toCell = trapMap[fromCell];
         const pts = [];
@@ -990,12 +1470,11 @@ function buildTreeFestiveDecor() {
     const rng = mulberry32(20261225);
     const bulbGeo = new THREE.SphereGeometry(0.25, 8, 6);
 
-    for (let n = 0; n < 210; n++) {
-        const s = 0.02 + (n / 210) * 0.95;
-        const pathA = START_ANGLE + s * TOTAL_LOOPS * Math.PI * 2;
-        const a = pathA + Math.PI + (rng() - 0.5) * 2.1;
-        const r = coreRadiusAt(s) * (0.95 + rng() * 0.09);
-        const y = baseHeightAt(s) + (rng() - 0.5) * 2.0;
+    for (let n = 0; n < 190; n++) {
+        const sf = 0.03 + (n / 190) * 0.94;
+        const y = lerp(FOLIAGE_BOT_Y + 1.0, TREE_HEIGHT + 0.8, sf) + (rng() - 0.5) * 1.4;
+        const a = rng() * Math.PI * 2;
+        const r = foliageRadiusAtY(y) * (0.96 + rng() * 0.07);
         const bulb = new THREE.Mesh(bulbGeo, fairyBulbMats[n % fairyBulbMats.length]);
         bulb.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
         bulb.userData.phase = rng() * Math.PI * 2;
@@ -1006,14 +1485,13 @@ function buildTreeFestiveDecor() {
     const giftColors = [0xd62828, 0x1d6fd8, 0x228b4e, 0x8e44ad, 0xe76f51, 0xf4a261];
     const ribbonColors = [0xffd166, 0xffffff, 0xf8edeb];
 
-    for (let gIdx = 0; gIdx < 18; gIdx++) {
-        const ang = (gIdx / 18) * Math.PI * 2 + (rng() - 0.5) * 0.18;
-        if (Math.abs(shortestAngleDelta(ang, START_ANGLE)) < 0.28) continue;
-
-        const dist = 25.5 + rng() * 8.5;
-        const w = 2.3 + rng() * 2.2;
-        const h = 1.9 + rng() * 2.2;
-        const d = 2.3 + rng() * 2.2;
+    // 內圈裝飾性禮物盒放在抬高樹冠底下、圍繞樹幹周圍（r = 9..22），與第 1 圈可跳躍禮物環不重疊
+    for (let gIdx = 0; gIdx < 16; gIdx++) {
+        const ang = (gIdx / 16) * Math.PI * 2 + (rng() - 0.5) * 0.22;
+        const dist = 9.2 + rng() * 12.6;
+        const w = 2.4 + rng() * 2.4;
+        const h = 2.0 + rng() * 2.8;
+        const d = 2.4 + rng() * 2.4;
 
         const gift = new THREE.Group();
         const boxMat = new THREE.MeshStandardMaterial({
@@ -1050,7 +1528,7 @@ function buildTreeFestiveDecor() {
     const caneRed = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.4 });
     for (let cIdx = 0; cIdx < 8; cIdx++) {
         const ang = (cIdx / 8) * Math.PI * 2 + 0.35;
-        const r = 38 + (cIdx % 2) * 2.5;
+        const r = 39.5 + (cIdx % 2) * 2.2;
         const cane = new THREE.Group();
         for (let seg = 0; seg < 6; seg++) {
             const cyl = new THREE.Mesh(
@@ -1119,6 +1597,33 @@ const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({
     depthWrite: false,
 }));
 scene.add(snow);
+
+// 頂層雪花平臺周邊專屬飄落的六角冰晶雪花
+const TOP_SNOW_N = 220;
+const topSnowGeo = new THREE.BufferGeometry();
+const topSnowPos = new Float32Array(TOP_SNOW_N * 3);
+const topSnowSpeed = new Float32Array(TOP_SNOW_N);
+{
+    const rng = mulberry32(8848);
+    for (let i = 0; i < TOP_SNOW_N; i++) {
+        const a = rng() * Math.PI * 2;
+        const r = 4.8 + rng() * 17.5;
+        topSnowPos[i * 3] = Math.cos(a) * r;
+        topSnowPos[i * 3 + 1] = 44 + rng() * 27;
+        topSnowPos[i * 3 + 2] = Math.sin(a) * r;
+        topSnowSpeed[i] = 1.8 + rng() * 1.6;
+    }
+}
+topSnowGeo.setAttribute('position', new THREE.BufferAttribute(topSnowPos, 3));
+const topSnow = new THREE.Points(topSnowGeo, new THREE.PointsMaterial({
+    color: 0xe6f6ff,
+    map: snowflakeCrystalTex,
+    size: 1.55,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+}));
+scene.add(topSnow);
 
 const bursts = [];
 function particleBurst(at, colorHex, count, spread, life, size) {
@@ -1324,9 +1829,65 @@ function makePiece(pid, label) {
     return entry;
 }
 
+function resetCharacterPose(piece) {
+    piece.isSlidingPose = false;
+    piece.poseGroup.rotation.set(0, 0, 0);
+    piece.poseGroup.position.set(0, 0, 0);
+    piece.boots.forEach((boot, idx) => {
+        const side = idx === 0 ? -1 : 1;
+        boot.position.set(side * 0.24, 0.10, 0.22);
+    });
+    piece.mittens.forEach((mitten, idx) => {
+        const side = idx === 0 ? -1 : 1;
+        mitten.position.set(side * 0.56, 1.12, 0.12);
+    });
+}
+
+function applyJumpPose(piece, jumpSin) {
+    piece.isSlidingPose = true;
+    piece.poseGroup.position.set(0, 0, 0);
+    piece.poseGroup.rotation.set(0.14 * jumpSin, 0, 0);
+    piece.boots.forEach((boot, idx) => {
+        const side = idx === 0 ? -1 : 1;
+        boot.position.set(side * 0.24, 0.10 + 0.09 * jumpSin, 0.22 - 0.08 * jumpSin);
+    });
+    piece.mittens.forEach((mitten, idx) => {
+        const side = idx === 0 ? -1 : 1;
+        mitten.position.set(side * (0.56 + 0.14 * jumpSin), 1.12 + 0.28 * jumpSin, 0.16);
+    });
+}
+
+function applyChainGlidePose(piece, amount, phase = 0) {
+    piece.isSlidingPose = amount > 0.01;
+    // 壓低重心、雙手張開平衡、身體側傾滑行於小鋼珠鍊條上
+    piece.poseGroup.position.set(0, -0.09 * amount, 0);
+    piece.poseGroup.rotation.set(
+        -0.14 * amount,
+        0,
+        (0.18 + Math.sin(phase * 1.4) * 0.05) * amount
+    );
+    piece.boots.forEach((boot, idx) => {
+        const side = idx === 0 ? -1 : 1;
+        boot.position.set(side * (0.24 + 0.06 * amount), 0.08, 0.22 + (idx === 0 ? 0.16 : -0.10) * amount);
+    });
+    piece.mittens.forEach((mitten, idx) => {
+        const side = idx === 0 ? -1 : 1;
+        mitten.position.set(
+            side * lerp(0.56, 0.78, amount),
+            lerp(1.12, 1.42, amount) + Math.sin(phase * 2.0 + idx * Math.PI) * 0.05 * amount,
+            0.14
+        );
+    });
+}
+
 function applySittingSlidePose(piece, sitAmount, wigglePhase = 0) {
-    piece.isSlidingPose = sitAmount > 0.01;
+    if (sitAmount <= 0.01) {
+        resetCharacterPose(piece);
+        return;
+    }
+    piece.isSlidingPose = true;
     piece.poseGroup.rotation.x = -0.68 * sitAmount;
+    piece.poseGroup.rotation.y = 0;
     piece.poseGroup.rotation.z = Math.sin(wigglePhase) * 0.14 * sitAmount;
     piece.poseGroup.position.y = -0.22 * sitAmount;
 
@@ -1491,7 +2052,7 @@ function orbitCameraAroundTreeToClimber(pid, done) {
     addTween(dur, k => {
         const thetaCam = thetaCam0 + dThetaCam * k;
         const yCam = lerp(yCam0, dest.yCam, k);
-        const sSafe = clamp((yCam - 7.5 - START_Y) / (TREE_HEIGHT - START_Y), 0, 1);
+        const sSafe = clamp((yCam - 7.5 - FOLIAGE_BOT_Y) / (TREE_HEIGHT - FOLIAGE_BOT_Y), 0, 1);
         const minSafeR = coreRadiusAt(sSafe) + 18.0 + Math.abs(dThetaCam) * 2.2 * Math.sin(k * Math.PI);
         const rCam = Math.max(lerp(rCam0, dest.rCam, k), minSafeR);
 
@@ -1547,15 +2108,16 @@ function stepTrackingCamera(dt) {
     controls.target.lerp(frame.target, smooth);
 }
 
-// ---------- 跳躍前進動畫 & 坐在聖誕樹上滑落動畫（統一標準節奏） ----------
+// ---------- 跳躍前進 vs 有連線時滑行前進 + 坐在聖誕樹上滑落動畫 ----------
 const animating = new Set();
 
 function triggerOrnamentBounce(cellIdx, strength = 0.24) {
     const node = ornamentNodes[Math.round(clamp(cellIdx, 0, END_POSITION))];
-    if (node) node.bounce = Math.max(node.bounce, strength);
+    if (!node || node.isStaticPlatform) return; // 頂層雪花平臺嚴格靜止不動
+    node.bounce = Math.max(node.bounce, strength);
 }
 
-function animateClimbAlongBalls(pid, from, to, done) {
+function animateMoveAlongPath(pid, from, to, done) {
     const piece = pieces.get(pid);
     if (!piece || from === to) {
         if (piece) placePiece(pid, to);
@@ -1567,31 +2129,79 @@ function animateClimbAlongBalls(pid, from, to, done) {
     if (cameraMode === 'follow') trackingActive = true;
 
     const dir = to >= from ? 1 : -1;
-    const steps = Math.abs(to - from);
-    const dur = Math.max(0.45, steps * 0.25);
-    let lastBouncedCell = from;
+    const stepsList = [];
+    let totalDur = 0;
+    for (let curr = from; curr !== to; curr += dir) {
+        const next = curr + dir;
+        const segIdx = Math.min(curr, next);
+        const isSlide = hasChainSegment(segIdx);
+        const dur = isSlide ? 0.24 : 0.34;
+        stepsList.push({ curr, next, segIdx, isSlide, start: totalDur, dur });
+        totalDur += dur;
+    }
 
-    addTween(dur, (_, rawK) => {
-        const fi = from + dir * steps * rawK;
+    let lastArrivedCell = from;
+    let sparkTick = 0;
+
+    addTween(totalDur, (_, rawK) => {
+        const elapsed = rawK * totalDur;
+        let st = stepsList[stepsList.length - 1];
+        for (let i = 0; i < stepsList.length; i++) {
+            if (elapsed <= stepsList[i].start + stepsList[i].dur || i === stepsList.length - 1) {
+                st = stepsList[i];
+                break;
+            }
+        }
+        const u = clamp((elapsed - st.start) / st.dur, 0, 1);
+        const fi = lerp(st.curr, st.next, u);
         piece.currentCell = fi;
-        const m = clamp(Math.floor(fi), 0, END_POSITION - 1);
-        const frac = fi - m;
 
-        const chainPos = fi >= END_POSITION
-            ? trailPoint(END_POSITION)
-            : chainCurvePoint(m, frac);
-        const hopArc = 1.50 * Math.sin(frac * Math.PI);
-        piece.group.position.set(chainPos.x, chainPos.y + 0.13 + hopArc, chainPos.z);
-        orientPieceAlongChain(piece.group, fi);
+        if (st.isSlide) {
+            // 有小鋼珠鍊連線的區段：貼著珠鍊滑過去，雙手張開平衡 + 金屬光點火花
+            const pos = glideChainPoint(st.segIdx, dir > 0 ? u : 1 - u);
+            piece.group.position.copy(pos);
+            orientPieceAlongChain(piece.group, fi);
+            applyChainGlidePose(piece, Math.sin(u * Math.PI) * 0.35 + 0.65, elapsed * 5.0);
+            sparkTick += 1;
+            if (sparkTick % 3 === 0) {
+                particleBurst(
+                    pos.clone().add(new THREE.Vector3(0, 0.14, 0)),
+                    0xeef7ff,
+                    2,
+                    0.18,
+                    0.32,
+                    0.26
+                );
+            }
+        } else {
+            // 沒有連線的區段（禮物層、斷開的吊飾間距、頂層雪花平臺）：高高拋物線跳躍
+            const pA = trailPoint(st.curr);
+            const pB = trailPoint(st.next);
+            const rA = Math.hypot(pA.x, pA.z);
+            const rB = Math.hypot(pB.x, pB.z);
+            const aA = Math.atan2(pA.z, pA.x);
+            const aB = Math.atan2(pB.z, pB.x);
+            const r = lerp(rA, rB, u);
+            const ang = aA + shortestAngleDelta(aA, aB) * u;
+            const hopSin = Math.sin(u * Math.PI);
+            const hopArc = 2.05 * hopSin;
+            piece.group.position.set(
+                Math.cos(ang) * r,
+                lerp(pA.y, pB.y, u) + hopArc,
+                Math.sin(ang) * r
+            );
+            orientPieceAlongChain(piece.group, fi);
+            applyJumpPose(piece, hopSin);
+        }
 
-        const nearest = Math.round(fi);
-        if (nearest !== lastBouncedCell && Math.abs(fi - nearest) < 0.15) {
-            lastBouncedCell = nearest;
-            triggerOrnamentBounce(nearest, 0.24);
+        if (u > 0.92 && st.next !== lastArrivedCell) {
+            lastArrivedCell = st.next;
+            triggerOrnamentBounce(st.next, st.next < 29 ? 0.10 : 0.24);
         }
     }, () => {
-        triggerOrnamentBounce(to, 0.30);
+        triggerOrnamentBounce(to, to < 29 ? 0.12 : 0.30);
         animating.delete(pid);
+        resetCharacterPose(piece);
         placePiece(pid, to);
         if (done) done();
     });
@@ -2269,14 +2879,14 @@ function executeActorTurn(actor, token) {
             if (!met.length) break;
             const metNames = met.map(p => p.name).join('、');
             landingPos = Math.min(landingPos + 1, END_POSITION);
-            addLog(`🔔 ${actorLabel} 遇見 ${metNames}，順著珠鍊多跳 1 格至第 ${landingPos} 格！`);
+            addLog(`🔔 ${actorLabel} 遇見 ${metNames}，借力往前推進 1 格至第 ${landingPos} 格！`);
         }
 
-        // 第三步：點數亮出後停頓 180ms，角色開始沿小鋼珠鍊條跳躍，鏡頭同步平滑跟隨
+        // 第三步：點數亮出後停頓 180ms，依路徑有無小鋼珠連線自動切換「滑行」或「跳躍」，鏡頭同步平滑跟隨
         setTimeout(() => {
             if (token !== game.sessionToken || game.phase === 'gameover') return;
 
-            animateClimbAlongBalls(actor.id, fromPos, landingPos, () => {
+            animateMoveAlongPath(actor.id, fromPos, landingPos, () => {
                 if (token !== game.sessionToken || game.phase === 'gameover') return;
 
                 actor.position = landingPos;
@@ -2430,6 +3040,7 @@ function toggleLowSpec() {
     renderer.shadowMap.enabled = !lowSpec;
     renderer.setPixelRatio(lowSpec ? 1 : Math.min(window.devicePixelRatio, 2));
     snow.visible = !lowSpec;
+    topSnow.visible = !lowSpec;
     treeWarmLights.forEach(l => { l.visible = !lowSpec; });
     dom.qualityToggleBtn.textContent = lowSpec ? '⚡ 流暢模式' : '✨ 高畫質';
     scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
@@ -2464,11 +3075,12 @@ function animate() {
     }
 
     starGroup.rotation.y = time * 0.65;
-    starGroup.position.y = TREE_HEIGHT + 6.1 + Math.sin(time * 2.2) * 0.16;
+    starGroup.position.y = TREE_HEIGHT + 5.8 + Math.sin(time * 2.2) * 0.16;
 
     baubleTrapMat.emissiveIntensity = 0.42 + 0.28 * Math.sin(time * 4.0);
     for (let i = 0; i < ornamentNodes.length; i++) {
         const node = ornamentNodes[i];
+        if (node.isStaticPlatform) continue; // 頂層雪花平臺保持完全靜止
         if (node.bounce > 0.002) {
             node.group.position.y = node.baseY - node.bounce;
             node.bounce *= Math.pow(0.04, dt);
@@ -2493,6 +3105,18 @@ function animate() {
             }
         }
         snowGeo.attributes.position.needsUpdate = true;
+
+        // 頂層雪花平臺周邊飄落的六角冰晶雪花
+        const tArr = topSnowGeo.attributes.position.array;
+        for (let i = 0; i < TOP_SNOW_N; i++) {
+            tArr[i * 3 + 1] -= topSnowSpeed[i] * dt;
+            tArr[i * 3] += Math.sin(time * 1.1 + i * 0.7) * dt * 0.55;
+            tArr[i * 3 + 2] += Math.cos(time * 0.9 + i * 0.5) * dt * 0.45;
+            if (tArr[i * 3 + 1] < 44) {
+                tArr[i * 3 + 1] = 71;
+            }
+        }
+        topSnowGeo.attributes.position.needsUpdate = true;
     }
 
     pieces.forEach(piece => {
